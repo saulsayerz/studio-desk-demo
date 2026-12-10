@@ -18,7 +18,7 @@ export function initialState() {
       contract('d-sora', 'sora', 'Workplace design agreement', 'DS-027-A', '2026-12-03', '2027-01-06', 'active', 'Workplace concept and fit-out drawings.'),
     ],
     projectContracts: [
-      contract('p-laras', 'laras', 'Site delivery agreement', 'PR-026-A', '2026-12-07', '2027-01-08', 'active', 'Site coordination, quality checks and handover.'),
+      { ...contract('p-laras', 'laras', 'Electrical works agreement', 'PR-026-A', '2026-12-07', '2027-01-08', 'active', 'Electrical first fix, fittings and final site checks.'), vendor: 'Arc Electrical' },
       contract('p-sora', 'sora', 'Site coordination agreement', 'PR-027-A', '2026-12-15', '2027-01-22', 'active', 'Vendor scheduling and fit-out delivery.'),
     ],
     tasks: [
@@ -35,7 +35,8 @@ export function initialState() {
     invoices: [
       { id: 'inv-026', projectId: 'laras', title: 'Design milestone invoice', amount: 15500000, due: '2026-12-18', status: 'pending', division: 'design', owner: 'Nadia', note: 'Second payment after concept approval.' },
       { id: 'inv-027', projectId: 'laras', title: 'Design kickoff deposit', amount: 18000000, due: '2026-11-24', status: 'paid', division: 'design', owner: 'Nadia' },
-      { id: 'pay-033', projectId: 'laras', title: 'Electrical vendor instalment', amount: 8500000, due: '2026-12-17', status: 'pending', division: 'project', owner: 'Dimas' },
+      { id: 'pay-033', projectId: 'laras', title: 'Electrical works · balance', amount: 8500000, due: '2026-12-17', status: 'pending', division: 'project', owner: 'Dimas', vendor: 'Arc Electrical', contractId: 'p-laras' },
+      { id: 'pay-032', projectId: 'laras', title: 'Electrical works · deposit', amount: 8500000, due: '2026-12-07', status: 'paid', division: 'project', owner: 'Dimas', vendor: 'Arc Electrical', contractId: 'p-laras' },
     ],
     meetings: [
       { id: 'meet-15', projectId: 'laras', title: 'Weekly design check-in', date: '2026-12-15', notes: 'Review concept with client and confirm lighting fixture samples.' },

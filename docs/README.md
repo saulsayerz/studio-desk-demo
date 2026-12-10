@@ -10,7 +10,7 @@ This repository demonstrates the workflow and visual direction—not the complet
 
 1. Start the app using the commands in the root [README](../README.md). It opens with sample project activity and a shared calendar-oriented workspace.
 2. Move between the Design, Project, and Production areas. The divisions present their work in context instead of requiring a general-purpose, highly configurable project-management tool.
-3. In Design, click **Suggest editable timeline** and use a contract’s dates to review a milestone plan. Under **Meetings**, paste notes and confirm the suggested follow-up tasks. Then check **Invoices** or mark a task done to see its reminder clear.
+3. In Design, click **Suggest editable timeline** to generate milestones from the active contract. Edit a milestone’s owner or dates in **Tasks**. Under **Meeting notes**, paste notes and confirm the suggested follow-up tasks. Then check **Invoices** or mark a task done to see its reminder clear.
 4. In Project, open **Vendor schedule**, review the overlap and confirm the sample worktop delivery. Draft or submit a weekly report, review instalments, and route an RFI/RFC to Design or Production. Open **Team requests** on the destination workspace to answer it.
 5. In Production, find `001 CH` in the catalogue, open its spec and add it to the BOQ. Change the quantity or start date, flag an issue, or save a new build to reuse on another project.
 6. Return to the shared calendar or activity/attention views to see dates and updates surfaced together. An `.ics` export is a downloadable file, not automatic sync to a Google Calendar account.
