@@ -9,6 +9,6 @@
 
 Studio Desk uses its own layout, type, and palette. Blue is the UI accent and the report color; plum and bronze identify Design and Production on the shared calendar. Amber and red are reserved for warnings and problems. The reference sites' branding, layouts, and screenshots are not bundled with the app.
 
-Workspace pages are full-width links in the phone drawer and desktop sidebar, not small tabs within the page. Team views show their own sections directly; the Studio lead’s sidebar only expands the current team, so the studio-wide view stays short.
+Workspace pages are full-width links in the phone drawer and desktop sidebar, not small tabs within the page. Team views show their sections directly. In the Studio lead view, a page count and chevron show that each team heading expands to reveal links without navigating. Only one team can be expanded at a time. Opening a deep link reveals its team and highlights the page.
 
 See the live [diagram and voice-note checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) for links to the workflows and the boundaries of the demo.

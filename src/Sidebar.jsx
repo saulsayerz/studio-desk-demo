@@ -1,4 +1,5 @@
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Sparkles, Truck, Wallet, X } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, CalendarDays, ChevronDown, ChevronUp, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Sparkles, Truck, Wallet, X } from 'lucide-react';
 import { TEAM_SECTIONS, homeFor, routeHref, teamSection } from './access.js';
 import { DIVISIONS } from './model.js';
 import { Avatar, Button, cx } from './ui.jsx';
@@ -16,13 +17,34 @@ function sectionCount(state, project, team, section) {
     && (section !== 'payments' || row.status === 'pending')).length;
 }
 
+function TeamGroups({ route, linksFor }) {
+  const [disclosure, setDisclosure] = useState(null);
+  // A manual toggle stays in the menu; a new page reveals its own group again.
+  const expandedTeam = disclosure?.route === route ? disclosure.team : route.name;
+
+  return <div><p>Teams</p>{Object.entries(DIVISIONS).map(([name, { name: label }]) => {
+    const Icon = teamIcons[name], expanded = expandedTeam === name;
+    const Chevron = expanded ? ChevronUp : ChevronDown;
+    const sectionsId = `sidebar-${name}-sections`;
+    return <div className="nav-team" key={name}>
+      <button type="button" className={cx('nav-item', 'nav-team-toggle', route.name === name && 'nav-team-current')}
+        aria-controls={sectionsId} aria-expanded={expanded} aria-labelledby={`${sectionsId}-label`} aria-describedby={`${sectionsId}-total`}
+        onClick={() => setDisclosure({ route, team: expanded ? null : name })}>
+        <Icon size={17} aria-hidden="true"/><span id={`${sectionsId}-label`}>{label}</span>
+        <span className="nav-team-meta"><span id={`${sectionsId}-total`}>{TEAM_SECTIONS[name].length} pages</span><Chevron size={13} aria-hidden="true"/></span>
+      </button>
+      <div className="nav-children" id={sectionsId} role="group" aria-label={`${label} sections`} hidden={!expanded}>{expanded && linksFor(name)}</div>
+    </div>;
+  })}</div>;
+}
+
 export default function Sidebar({ state, project, team, route, mobile, onClose, onProject, onSettings }) {
   const activeSection = teamSection(route.name, route.focus.tab)?.[0];
   const scopeLabel = team ? `${DIVISIONS[team].name} team` : 'Studio-wide view';
 
-  function link({ name, label, icon: Icon, section, count, group, active, extra }) {
+  function link({ name, label, icon: Icon, section, count, active, extra }) {
     const topSection = section === TEAM_SECTIONS[name]?.[0]?.[0];
-    return <a className={cx('nav-item', group && 'nav-team-open', section && !team && 'nav-child', active && 'nav-active')}
+    return <a className={cx('nav-item', section && !team && 'nav-child', active && 'nav-active')}
       key={section || name} href={routeHref(name, section && !topSection ? { tab: section } : {})} aria-current={active ? 'page' : undefined} onClick={onClose}>
       {Icon && <Icon size={17} aria-hidden="true"/>}<span>{label}</span>
       {count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}{extra}
@@ -43,13 +65,7 @@ export default function Sidebar({ state, project, team, route, mobile, onClose, 
         <div>{link({ name: 'calendar', label: `${DIVISIONS[team].name} calendar`, icon: CalendarDays, active: route.name === 'calendar' })}</div>
       </> : <>
         <div>{link({ name: 'overview', label: 'Overview', icon: House, active: route.name === 'overview' })}{link({ name: 'calendar', label: 'Calendar', icon: CalendarDays, active: route.name === 'calendar' })}</div>
-        <div><p>Teams</p>{Object.entries(DIVISIONS).map(([name, { name: label }]) => {
-          const current = route.name === name;
-          return <div className="nav-team" key={name}>
-            {link({ name, label, icon: teamIcons[name], group: current, extra: current ? <ChevronDown size={13} className="nav-chevron" aria-hidden="true"/> : <ChevronRight size={13} className="nav-chevron" aria-hidden="true"/> })}
-            {current && <div className="nav-children" role="group" aria-label={`${label} sections`}>{linksFor(name)}</div>}
-          </div>;
-        })}</div>
+        <TeamGroups route={route} linksFor={linksFor}/>
         <div>{link({ name: 'assistant', label: 'AI assistant', icon: Sparkles, active: route.name === 'assistant', extra: <span className="sidebar-phase">Preview</span> })}{link({ name: 'checklist', label: 'Demo checklist', icon: ListChecks, active: route.name === 'checklist' })}</div>
       </>}
     </nav>
