@@ -168,7 +168,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .tabs button:hover { color: var(--ink); }
 .tabs button[data-active=true] { border-color: var(--accent); color: var(--ink); font-weight: 800; }
 .tab-count { color: var(--muted); font-size: 11px; margin-left: 2px; }
-.table-wrap { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
+.table-wrap { position: relative; overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
 .data-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 12px; }
 .data-table th { color: var(--muted); font-size: 11px; font-weight: 750; padding: 8px 9px; white-space: nowrap; border-bottom: 1px solid var(--control-line); }
 .data-table td { border-bottom: 1px solid var(--line); padding: 9px; line-height: 1.45; }
