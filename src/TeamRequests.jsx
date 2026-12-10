@@ -1,21 +1,17 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, MessageSquare, Plus, Send } from 'lucide-react';
+import { ArrowRight, Check, MessageSquare, Plus, Send } from 'lucide-react';
 import { Badge, Button, Empty, Field, Modal, Panel, SectionHead } from './ui.jsx';
-import { DEMO_TODAY, DIVISIONS, PEOPLE, REVIEWERS, fmtDate, recipientLabel, uid } from './model.js';
+import { TEAM_MEMBERS, requestSharedWith } from './access.js';
+import { DEMO_TODAY, DIVISIONS, fmtDate, recipientLabel, uid } from './model.js';
 
 const label = team => DIVISIONS[team]?.name || 'Studio';
 
-export function TeamRequestLink({ state, project, team, go }) {
-  const count = state.requests.filter(r => r.projectId === project.id && r.to === team && r.status === 'open').length;
-  return <Button variant="secondary" className="team-request-link" icon={MessageSquare} onClick={() => go(team, { tab: 'requests' })}>
-    Team requests{count > 0 && <span className="tab-count" aria-label={`${count} waiting for a reply`}>{count}</span>}
-  </Button>;
-}
-
-export default function TeamRequests({ state, project, update, team, go, focus }) {
+export default function TeamRequests({ state, project, update, team, focus }) {
   const [reply, setReply] = useState({});
   const [compose, setCompose] = useState(false);
-  const rows = state.requests.filter(r => r.projectId === project.id && (r.from === team || r.to === team)).sort((a,b) => Number(b.id === focus.id) - Number(a.id === focus.id));
+  const destinations = Object.keys(DIVISIONS).filter(d => d !== team);
+  const [destination, setDestination] = useState('project');
+  const rows = state.requests.filter(r => r.projectId === project.id && requestSharedWith(r, team)).sort((a,b) => Number(b.id === focus.id) - Number(a.id === focus.id));
   function send(e) {
     e.preventDefault();
     const fields = Object.fromEntries(new FormData(e.currentTarget));
@@ -33,8 +29,7 @@ export default function TeamRequests({ state, project, update, team, go, focus }
     setReply(r => ({ ...r, [row.id]: '' }));
   }
   return <div className="feature-stack">
-    <div><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => go(team)}>Back to {label(team)}</Button></div>
-    <Panel><SectionHead title={`${label(team)} team requests`} subtitle="RFI and RFC threads shared by the sending and receiving teams." action={<Button variant="primary" icon={Plus} onClick={() => setCompose(true)}>New request</Button>}/>
+    <Panel><SectionHead title={`${label(team)} team requests`} subtitle="RFI and RFC threads shared by the sending and receiving teams." action={<Button variant="primary" icon={Plus} onClick={() => { setDestination('project'); setCompose(true); }}>New request</Button>}/>
       {rows.length ? <div className="team-request-grid">{rows.map(r => <article key={r.id} className={`team-request-card${r.id === focus.id ? ' request-selected' : ''}`}>
         <div className="request-card-top"><Badge tone={r.type === 'RFI' ? 'blue' : 'purple'}>{r.number}</Badge><Badge tone={r.status === 'answered' && r.decision !== 'revision' ? 'blue' : 'amber'}>{r.status === 'answered' ? r.decision === 'confirmed' ? 'Confirmed' : r.decision === 'revision' ? 'Changes requested' : 'Answered' : 'Waiting for reply'}</Badge></div>
         <h3>{r.title}</h3><p className="request-route">{label(r.from)} <ArrowRight size={13}/> {label(r.to)}{r.assignee && ` · ${recipientLabel(r.assignee)}`}{r.due && ` · Due ${fmtDate(r.due)}`}</p><p className="request-detail">{r.detail}</p>
@@ -46,8 +41,8 @@ export default function TeamRequests({ state, project, update, team, go, focus }
     </Panel>
     {compose && <Modal title="New team request" description="Route an RFI (information) or RFC (confirmation) without a separate chat thread." onClose={() => setCompose(false)}><form className="form-grid" onSubmit={send}>
       <Field label="Request type"><select name="type"><option value="RFI">RFI · Information</option><option value="RFC">RFC · Confirmation</option></select></Field>
-      <Field label="Send to"><select name="to" defaultValue="project">{Object.keys(DIVISIONS).filter(d => d !== team).map(d => <option value={d} key={d}>{label(d)}</option>)}</select></Field>
-      <Field label="Recipient"><select name="assignee"><option value="">Anyone on the team</option>{[...REVIEWERS, ...PEOPLE].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
+      <Field label="Send to"><select name="to" value={destination} onChange={e => setDestination(e.target.value)}>{destinations.map(d => <option value={d} key={d}>{label(d)}</option>)}</select></Field>
+      <Field label="Recipient"><select name="assignee" key={destination}><option value="">Anyone on the team</option>{TEAM_MEMBERS[destination].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
       <Field label="Reply due"><input type="date" name="due" min={DEMO_TODAY}/></Field>
       <Field label="Subject" required className="span-two"><input autoFocus name="title" required maxLength={110}/></Field>
       <Field label="Details" required className="span-two"><textarea name="detail" required rows={4} maxLength={700}/></Field>

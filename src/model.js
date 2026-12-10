@@ -1,5 +1,4 @@
 export const DEMO_TODAY = '2026-12-15';
-export const PEOPLE = ['Maya', 'Nico', 'Rae', 'Dimas', 'Alya', 'Nadia'];
 export const REVIEWERS = ['Studio lead', 'Project manager'];
 export const recipientLabel = name => ({ 'Studio lead': 'Studio lead · Founder', Maya: 'Maya · Design director', Dimas: 'Dimas · Site lead' }[name] || name);
 export const DIVISIONS = {
@@ -34,7 +33,7 @@ export function designMilestones(contract) {
   if (!(days >= 0)) return [];
   return [
     ['Kick-off & brief', 0, .08, 'Maya'], ['Concept directions', .16, .30, 'Nico'],
-    ['Design development', .38, .56, 'Rae'], ['Client review', .64, .76, 'Maya'], ['Final artwork & handoff', .88, 1, 'Dimas'],
+    ['Design development', .38, .56, 'Rae'], ['Client review', .64, .76, 'Maya'], ['Final artwork & handoff', .88, 1, 'Nadia'],
   ].map(([title, from, to, owner]) => ({ title, milestoneKey: title, contractId: contract.id, owner,
     start: addDays(contract.start, Math.round(days * from)), due: addDays(contract.start, Math.round(days * to)) }));
 }

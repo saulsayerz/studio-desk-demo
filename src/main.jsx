@@ -1,29 +1,30 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, Menu, PenTool, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, ClipboardList, FileText, Menu, Plus, Search, Sparkles, X } from 'lucide-react';
 import './desk.css';
 import Calendar from './Calendar.jsx';
 import Checklist from './Checklist.jsx';
 import Overview from './Overview.jsx';
-import TeamRequests, { TeamRequestLink } from './TeamRequests.jsx';
+import Sidebar from './Sidebar.jsx';
+import TeamRequests from './TeamRequests.jsx';
 import Design from './features/Design.jsx';
 import Project from './features/Project.jsx';
 import Production from './features/Production.jsx';
 import { Avatar, Badge, Button, Field, Modal, Panel, SectionHead, cx } from './ui.jsx';
 import { initialState } from './data.js';
-import { DEMO_TODAY, DIVISIONS, PEOPLE, REVIEWERS, calendarEvents, fmtDate, getAlerts, makeUpdate, notificationRecipients, recipientLabel, statusLabels, uid } from './model.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace } from './access.js';
+import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts, notificationRecipients, recipientLabel, statusLabels, uid } from './model.js';
 
 const STORAGE = 'studio-desk-demo-v1';
-const nav = [
-  { id: 'overview', label: 'Overview', title: 'Overview', icon: House },
-  { id: 'calendar', label: 'Calendar', title: 'Studio calendar', icon: CalendarDays },
-  { id: 'design', label: 'Design', title: 'Design studio', icon: PenTool },
-  { id: 'project', label: 'Project', title: 'Project delivery', icon: ClipboardList },
-  { id: 'production', label: 'Production', title: 'Production workshop', icon: Factory },
-  { id: 'assistant', label: 'AI assistant', title: 'Studio assistant', icon: Sparkles },
-  { id: 'checklist', label: 'Demo checklist', title: 'Demo checklist', icon: ListChecks },
-];
-const routes = Object.fromEntries(nav.map(x => [x.id, x]));
+const routes = {
+  overview: { label: 'Overview', title: 'Overview' },
+  calendar: { label: 'Calendar', title: 'Studio calendar' },
+  design: { label: 'Design', title: 'Design studio' },
+  project: { label: 'Project', title: 'Project delivery' },
+  production: { label: 'Production', title: 'Production workshop' },
+  assistant: { label: 'AI assistant', title: 'Studio assistant' },
+  checklist: { label: 'Demo checklist', title: 'Demo checklist' },
+};
 const kindLabels = { task: 'Task', meeting: 'Meeting minutes', invoice: 'Payment', vendor: 'Vendor schedule', delivery: 'Delivery', contract: 'Contract date', report: 'Weekly report', request: 'Team request', boq: 'Production line' };
 
 function load() {
@@ -32,7 +33,7 @@ function load() {
     const stored = JSON.parse(localStorage.getItem(STORAGE) || 'null');
     if (stored?.version !== seed.version) return seed;
     for (const key of Object.keys(seed)) if (Array.isArray(seed[key]) && !Array.isArray(stored[key])) stored[key] = seed[key];
-    return { ...seed, ...stored, projects: stored.projects.map(p => ({ ...p, type: p.type || seed.projects.find(x => x.id === p.id)?.type })), preferences: { ...seed.preferences, ...stored.preferences } };
+    return { ...seed, ...stored, viewer: isDemoPersona(stored.viewer) ? stored.viewer : TEAM_MEMBERS.design[0], projects: stored.projects.map(p => ({ ...p, type: p.type || seed.projects.find(x => x.id === p.id)?.type })), preferences: { ...seed.preferences, ...stored.preferences } };
   } catch { return seed; }
 }
 
@@ -40,22 +41,25 @@ function readRoute() {
   const [name, query] = location.hash.slice(1).split('?');
   const focus = Object.fromEntries(new URLSearchParams(query || ''));
   if (focus.date && (!/^\d{4}-\d{2}-\d{2}$/.test(focus.date) || !Number.isFinite(Date.parse(focus.date)))) delete focus.date;
-  return { name: Object.hasOwn(routes, name) ? name : 'overview', focus };
+  return { name: name || 'overview', focus };
 }
 
-function NewTask({ project, onSave, onClose, division, owner, remindBefore }) {
+function NewTask({ project, onSave, onClose, division, team, viewer, remindBefore }) {
+  const [assignment, setAssignment] = useState(team || (Object.hasOwn(DIVISIONS, division) ? division : 'design'));
   const [start, setStart] = useState(DEMO_TODAY);
-  return <Modal title="New task" description={`Add work to ${project.name}. Its due date will appear on the shared calendar.`} onClose={onClose}>
+  const owners = TEAM_MEMBERS[assignment];
+  return <Modal title="New task" description={`Add work to ${project.name}. Its due date will appear on the ${team ? 'team' : 'studio'} calendar.`} onClose={onClose}>
     <form className="form-grid" onSubmit={e => {
       e.preventDefault(); const fd = new FormData(e.currentTarget);
       const title = fd.get('title').trim();
       if (!title) { e.currentTarget.elements.title.setCustomValidity('Enter a task title.'); e.currentTarget.elements.title.reportValidity(); return; }
       const reminder = fd.get('reminder');
-      onSave({ id: uid('task'), projectId: project.id, title, division: fd.get('division'), owner: fd.get('owner'), start: fd.get('start'), due: fd.get('due'), note: fd.get('note').trim(), status: 'todo', ...(reminder !== '' && { reminderDays: Number(reminder) }) });
+      if (!owners.includes(fd.get('owner'))) return;
+      onSave({ id: uid('task'), projectId: project.id, title, division: assignment, owner: fd.get('owner'), start: fd.get('start'), due: fd.get('due'), note: fd.get('note').trim(), status: 'todo', ...(reminder !== '' && { reminderDays: Number(reminder) }) });
     }}>
       <Field label="Task" required className="span-two"><input name="title" autoFocus required placeholder="e.g. Confirm the finish sample" maxLength={100} onInput={e => e.currentTarget.setCustomValidity('')}/></Field>
-      <Field label="Team" required><select name="division" defaultValue={Object.hasOwn(DIVISIONS, division) ? division : 'design'}>{Object.entries(DIVISIONS).map(([id, d]) => <option key={id} value={id}>{d.name}</option>)}</select></Field>
-      <Field label="Owner" required><select name="owner" defaultValue={PEOPLE.includes(owner) ? owner : PEOPLE[0]}>{PEOPLE.map(n => <option key={n}>{n}</option>)}</select></Field>
+      <Field label="Team" required><select name="division" value={assignment} disabled={Boolean(team)} onChange={e => setAssignment(e.target.value)}>{(team ? [team] : Object.keys(DIVISIONS)).map(id => <option key={id} value={id}>{DIVISIONS[id].name}</option>)}</select></Field>
+      <Field label="Owner" required><select key={assignment} name="owner" defaultValue={owners.includes(viewer) ? viewer : owners[0]}>{owners.map(n => <option key={n}>{n}</option>)}</select></Field>
       <Field label="Start date" required><input type="date" name="start" required value={start} onChange={e => setStart(e.target.value)}/></Field>
       <Field label="Due date" required><input type="date" name="due" min={start} defaultValue={DEMO_TODAY} required/></Field>
       <Field label="Remind before (days)" hint={`Blank uses the ${remindBefore}-day default.`}><input type="number" name="reminder" min="0" max="90" placeholder={String(remindBefore)}/></Field>
@@ -84,14 +88,14 @@ function SearchDialog({ state, onClose, onOpen }) {
   const [query, setQuery] = useState('');
   const records = useMemo(() => {
     const unique = new Map();
-    for (const e of calendarEvents(state)) unique.set(e.itemId, e);
-    for (const r of state.requests) unique.set(r.id, { ...r, kind: 'request', itemId: r.id, division: r.to, title: `${r.number} · ${r.title}`, tab: 'requests', description: r.detail });
+    for (const e of calendarEvents(state)) unique.set(`${e.kind}:${e.itemId}`, e);
+    for (const r of state.requests) unique.set(`request:${r.id}`, { ...r, kind: 'request', itemId: r.id, division: r.to, title: `${r.number} · ${r.title}`, tab: 'requests', description: r.detail });
     return [...unique.values()];
   }, [state]);
   const matches = query.trim() ? records.filter(r => `${r.title} ${r.description ?? ''} ${r.owner ?? ''} ${state.projects.find(p => p.id === r.projectId)?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 10) : [];
   return <Modal title="Find a record" onClose={onClose}>
     <label className="search-field"><Search size={18}/><input placeholder="Search tasks, contracts, deliveries…" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search records" autoFocus/></label>
-    {matches.length ? <div className="search-results">{matches.map(r => <button type="button" className="search-result" key={r.itemId} onClick={() => onOpen(r)}><span><strong>{r.title}</strong><small>{kindLabels[r.kind]} · {state.projects.find(p => p.id === r.projectId)?.name}</small></span><ArrowUpRight size={16}/></button>)}</div> : <p className="search-hint">{query.trim() ? 'No matches. Try a project or item title.' : 'Try “review”, “Laras” or “RFI”.'}</p>}
+    {matches.length ? <div className="search-results">{matches.map(r => <button type="button" className="search-result" key={`${r.kind}:${r.itemId}`} onClick={() => onOpen(r)}><span><strong>{r.title}</strong><small>{kindLabels[r.kind]} · {state.projects.find(p => p.id === r.projectId)?.name}</small></span><ArrowUpRight size={16}/></button>)}</div> : <p className="search-hint">{query.trim() ? 'No matches. Try a project or item title.' : 'Try “review”, “Laras” or “RFI”.'}</p>}
   </Modal>;
 }
 
@@ -106,14 +110,14 @@ function RecordDialog({ record, state, onClose, onGo, onComplete }) {
   const hasRange = record.end > record.date && !task && !req;
   return <Modal title={task?.title || req?.title || record.title} description={`${kindLabels[record.kind] || record.label || 'Studio update'}${targetProject ? ` · ${targetProject.name}` : ''}`} onClose={onClose}>
     <div className="record-meta">
-      {DIVISIONS[record.division] && <Badge tone={DIVISIONS[record.division].tone}>{DIVISIONS[record.division].name}</Badge>}
+      {req ? <Badge tone="blue">{DIVISIONS[req.from]?.name} → {DIVISIONS[req.to]?.name}</Badge> : DIVISIONS[record.division] && <Badge tone={DIVISIONS[record.division].tone}>{DIVISIONS[record.division].name}</Badge>}
       {statusLabels[status] && <Badge tone={overdue ? 'red' : status === 'done' || status === 'paid' ? 'blue' : 'neutral'}>{statusLabels[status]}</Badge>}
       {record.label && <Badge tone={record.tone}>{record.label}</Badge>}
     </div>
     <dl className="record-dates"><div><dt>{task || req || record.kind === 'invoice' || record.kind === 'delivery' ? 'Due date' : hasRange ? 'Date range' : 'Date'}</dt><dd>{fmtDate(from, { year: true })}{hasRange && ` – ${fmtDate(record.end, { year: true })}`}</dd></div>{owner && <div><dt>{req ? 'Recipient' : 'Owner'}</dt><dd><Avatar name={owner} size="sm"/>{owner}</dd></div>}</dl>
     {(task?.note || req?.detail || record.description || record.body) && <p className="record-description">{task?.note || req?.detail || record.description || record.body}</p>}
     {req?.reply && <p className="record-description"><strong>{req.decision === 'confirmed' ? 'Confirmed: ' : req.decision === 'revision' ? 'Changes requested: ' : 'Reply: '}</strong>{req.reply}</p>}
-    <div className="form-actions">{(record.division || req) && <Button icon={ArrowRight} onClick={() => onGo(record)}>Open workspace</Button>}{task && task.status !== 'done' && <Button variant="primary" icon={Check} onClick={() => onComplete(task)}>Mark done</Button>}</div>
+    <div className="form-actions">{(record.division || req) && <Button icon={ArrowRight} onClick={() => onGo(record)}>{req ? 'Open request thread' : 'Open workspace'}</Button>}{task && task.status !== 'done' && <Button variant="primary" icon={Check} onClick={() => onComplete(task)}>Mark done</Button>}</div>
   </Modal>;
 }
 
@@ -154,27 +158,39 @@ function Assistant({ state, project, go, focus }) {
   </div>;
 }
 
-function Settings({ state, onClose, onUpdate, onReset }) {
+function Settings({ state, onClose, onPersona, onUpdate, onReset }) {
   const [confirm, setConfirm] = useState(false);
   return <Modal title="Demo settings" description="Changes stay in this browser. Do not enter live client records." onClose={onClose}>
     <div className="settings-stack">
-      <Field label="Acting as" hint="A demo persona only; no real access controls."><select value={state.viewer} onChange={e => { const v = e.target.value; onUpdate(s => { s.viewer = v; }); }}>{[...REVIEWERS, ...PEOPLE].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
-      <Field label="Default reminder window" hint="The demo uses 15 December 2026 as today. A record can override this window."><select value={state.preferences.remindBefore} onChange={e => { const v = Number(e.target.value); onUpdate(s => { s.preferences.remindBefore = v; }); }}>{[0, 1, 2, 3, 5, 7].map(n => <option key={n} value={n}>{n === 0 ? 'On the due date' : `${n} ${n === 1 ? 'day' : 'days'} before`}</option>)}</select></Field>
-      <label className="checkbox-label"><input type="checkbox" checked={state.preferences.invoices} onChange={e => { const v = e.target.checked; onUpdate(s => { s.preferences.invoices = v; }); }}/> Show payment and invoice reminders</label>
-      <div className="reset-settings"><p className="muted small">{confirm ? 'Reset your changes in this browser and restore the sample records?' : 'Restore the original example for another walkthrough.'}</p><Button variant={confirm ? 'danger' : 'secondary'} onClick={() => confirm ? onReset() : setConfirm(true)}>{confirm ? 'Confirm reset' : 'Reset demo data'}</Button></div>
+      <Field label="Acting as" hint="Switch what you can see in this browser demo. This is not a real sign-in or permission system."><select value={state.viewer} onChange={e => onPersona(e.target.value)}>
+        <optgroup label="Studio-wide"><option value={STUDIO_LEAD}>{recipientLabel(STUDIO_LEAD)}</option></optgroup>
+        {Object.entries(TEAM_MEMBERS).map(([id, names]) => <optgroup key={id} label={`${DIVISIONS[id].name} team`}>{names.map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</optgroup>)}
+      </select></Field>
+      {state.viewer === STUDIO_LEAD && <>
+        <Field label="Default reminder window" hint="The demo uses 15 December 2026 as today. A record can override this window."><select value={state.preferences.remindBefore} onChange={e => { const v = Number(e.target.value); onUpdate(s => { s.preferences.remindBefore = v; }); }}>{[0, 1, 2, 3, 5, 7].map(n => <option key={n} value={n}>{n === 0 ? 'On the due date' : `${n} ${n === 1 ? 'day' : 'days'} before`}</option>)}</select></Field>
+        <label className="checkbox-label"><input type="checkbox" checked={state.preferences.invoices} onChange={e => { const v = e.target.checked; onUpdate(s => { s.preferences.invoices = v; }); }}/> Show payment and invoice reminders</label>
+        <div className="reset-settings"><p className="muted small">{confirm ? 'Reset your changes in this browser and restore the sample records?' : 'Restore the original example for another walkthrough.'}</p><Button variant={confirm ? 'danger' : 'secondary'} onClick={() => confirm ? onReset() : setConfirm(true)}>{confirm ? 'Confirm reset' : 'Reset demo data'}</Button></div>
+      </>}
     </div>
   </Modal>;
 }
 
 function App() {
-  const [state, setState] = useState(load), [route, setRoute] = useState(readRoute);
+  const [state, setState] = useState(load), [requestedRoute, setRequestedRoute] = useState(readRoute);
   const [mobile, setMobile] = useState(false), [dialog, setDialog] = useState(null), [toast, setToast] = useState(null);
   const [record, setRecord] = useState(null);
   const timer = useRef();
+  const menuButton = useRef();
+  const team = teamFor(state.viewer);
+  const view = useMemo(() => visibleWorkspace(state), [state]);
+  const route = useMemo(() => routeFor(state.viewer, requestedRoute), [state.viewer, requestedRoute]);
   const latest = state.activity[0];
   const lastPopup = useRef(latest?.id);
-  const project = state.projects.find(x => x.id === state.selectedProject) ?? state.projects[0];
+  const project = view.projects.find(x => x.id === view.selectedProject) ?? view.projects[0];
   const current = routes[route.name];
+  const section = teamSection(route.name, route.focus.tab);
+  const subpage = section?.[0] !== teamSection(route.name)?.[0] ? section[1] : '';
+  const pageTitle = route.name === 'calendar' && team ? `${DIVISIONS[team].name} calendar` : current.title;
   const showPopup = useCallback(notice => {
     clearTimeout(timer.current);
     setToast(notice);
@@ -184,94 +200,128 @@ function App() {
     if (latest?.id === lastPopup.current) return;
     lastPopup.current = latest?.id;
     // Show only actions just taken in this session, not old activity on refresh or reset.
-    if (latest?.id?.startsWith('update-')) showPopup(simulatedPopup(latest));
-  }, [latest, showPopup]);
+    if (latest?.id?.startsWith('update-') && latest.actor === view.viewer && visibleRecord(view, latest)) showPopup(simulatedPopup(latest));
+  }, [latest, view, showPopup]);
   useEffect(() => { try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch { /* demo continues in memory */ } }, [state]);
   useEffect(() => {
-    const f = () => { setRoute(readRoute()); setMobile(false); };
+    const f = () => { setRequestedRoute(readRoute()); setMobile(false); };
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
-  useEffect(() => { window.scrollTo({ top: 0 }); document.title = `${current.title} · Studio Desk`; }, [route.name, current.title]);
   useEffect(() => {
-    const f = e => { if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) && !dialog) { e.preventDefault(); setDialog('search'); } if (e.key === 'Escape') setMobile(false); };
+    if (route === requestedRoute) return;
+    window.history.replaceState(window.history.state, '', routeHref(route.name, route.focus));
+    setRequestedRoute(route);
+  }, [route, requestedRoute]);
+  useEffect(() => {
+    if (!route.focus.id) window.scrollTo({ top: 0 });
+    document.title = `${subpage ? `${subpage} · ` : ''}${pageTitle} · Studio Desk`;
+  }, [route.name, route.focus.tab, route.focus.id, pageTitle, subpage, project.id]);
+  useEffect(() => {
+    const f = e => {
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); setMobile(false); setDialog('search'); }
+      if (e.key === 'Escape' && mobile) closeMobile();
+    };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
-  }, [dialog]);
+  }, [mobile]);
+  useEffect(() => {
+    if (!mobile) return;
+    const narrow = window.matchMedia('(max-width: 740px)');
+    const onResize = e => { if (!e.matches) setMobile(false); };
+    document.querySelector('#workspace-sidebar .close-mobile')?.focus();
+    narrow.addEventListener('change', onResize);
+    return () => narrow.removeEventListener('change', onResize);
+  }, [mobile]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function go(name, focus = {}) {
-    if (!Object.hasOwn(routes, name)) return;
-    setMobile(false); const params = new URLSearchParams(focus).toString();
-    const hash = `${name}${params ? `?${params}` : ''}`;
-    if (location.hash.slice(1) === hash) setRoute(readRoute());
-    else location.hash = hash;
+    const next = routeFor(state.viewer, { name, focus });
+    setMobile(false);
+    const hash = routeHref(next.name, next.focus);
+    if (location.hash !== hash) location.hash = hash;
+    setRequestedRoute(next);
   }
-  function selectProject(id, view = route.name) {
+  function selectProject(id, name) {
     if (!state.projects.some(p => p.id === id)) return;
     setState(s => ({ ...s, selectedProject: id }));
-    go(view);
+    go(name || route.name, !name && route.focus.tab ? { tab: route.focus.tab } : {});
   }
   function notify(title) { if (title) showPopup({ title }); }
+  function dismissPopup() { clearTimeout(timer.current); setToast(null); }
+  function closeDialog() { setDialog(null); setRecord(null); }
+  function closeMobile() {
+    if (!mobile) return;
+    setMobile(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
+  function openSettings() { setMobile(false); setDialog('settings'); }
+  function switchPersona(viewer) {
+    if (!isDemoPersona(viewer) || viewer === state.viewer) return;
+    closeDialog(); dismissPopup(); setMobile(false);
+    const next = routeFor(viewer, route);
+    if (next !== route) {
+      window.history.replaceState(window.history.state, '', routeHref(next.name, next.focus));
+      setRequestedRoute(next);
+    }
+    setState(s => ({ ...s, viewer }));
+  }
   function update(recipe, notice) {
-    setState(s => makeUpdate(s, recipe, notice, project?.id));
+    setState(s => s.viewer === state.viewer ? applyWorkspaceUpdate(s, recipe, notice, project.id) : s);
   }
   function previewNotification() {
-    const notice = getAlerts(state, project.id)[0] || { title: 'No reminders due', body: `There’s nothing to follow up on for ${project.name}.` };
+    const notice = getAlerts(view, project.id)[0] || { title: 'No reminders due', body: `There’s nothing to follow up on for ${project.name}${team ? ` in ${DIVISIONS[team].name}` : ''}.` };
     showPopup(simulatedPopup(notice));
   }
-  function openRecord(r) { setRecord(r); setDialog('record'); }
+  function openRecord(r) { if (visibleRecord(view, r)) { setRecord(r); setDialog('record'); } }
   function openSource(r) {
-    if (r.projectId && state.projects.some(p => p.id === r.projectId)) setState(s => ({ ...s, selectedProject: r.projectId }));
-    setDialog(null);
-    const area = r.kind === 'delivery' ? 'project' : r.division;
+    if (!visibleRecord(view, r)) return;
+    if (r.projectId && view.projects.some(p => p.id === r.projectId)) setState(s => ({ ...s, selectedProject: r.projectId }));
+    closeDialog();
+    const request = r.kind === 'request' && view.requests.find(x => x.id === r.itemId);
+    const area = request ? team || request.to : r.kind === 'delivery' ? 'project' : r.division;
     const focus = { ...(r.tab && { tab: r.tab }), ...(r.itemId && { id: r.itemId }), ...(r.kind && { kind: r.kind }) };
-    if (r.kind === 'task' && area !== 'design') go('calendar', { date: state.tasks.find(t => t.id === r.itemId)?.due || DEMO_TODAY });
-    else go(area || 'overview', focus);
+    if (r.kind === 'task' && area !== 'design') go('calendar', { date: view.tasks.find(t => t.id === r.itemId)?.due || DEMO_TODAY });
+    else go(area || homeFor(state.viewer), focus);
   }
   function done(t) {
+    if (!view.tasks.some(x => x.id === t.id)) return;
     update(s => { const x = s.tasks.find(x => x.id === t.id); if (x) x.status = 'done'; }, { title: 'Task marked done', body: `${state.viewer} completed ${t.title}.`, projectId: t.projectId, division: t.division, kind: 'task', itemId: t.id, tab: 'tasks' });
-    setDialog(null);
+    closeDialog();
   }
 
-  const props = { state, project, update, notify, go, focus: route.focus };
-  const featureKey = `${route.name}/${project.id}/${JSON.stringify(route.focus)}`;
-  function navLink(x) { const Icon = x.icon; return <button className={cx('nav-item', route.name === x.id && 'nav-active')} type="button" aria-current={route.name === x.id ? 'page' : undefined} onClick={() => go(x.id)} key={x.id}><Icon size={17}/><span>{x.label}</span>{x.id === 'assistant' && <span className="sidebar-phase">Preview</span>}</button>; }
+  const props = { state: view, project, update, notify, go, focus: route.focus };
+  const featureKey = `${state.viewer}/${project.id}/${routeHref(route.name, route.focus)}`;
 
   return <div className="app-shell">
-    <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {mobile && <button className="mobile-scrim" aria-label="Close menu" onClick={() => setMobile(false)}/>}
-    <aside className={cx('sidebar', mobile && 'sidebar-open')} aria-label="Studio Desk navigation">
-      <div className="sidebar-top"><button className="brand" aria-label="Studio Desk overview" onClick={() => go('overview')}><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/><span>Studio Desk</span></button><Button className="close-mobile" size="icon" variant="ghost" aria-label="Close menu" icon={X} onClick={() => setMobile(false)}/></div>
-      <label className="project-picker"><FolderOpen size={17}/><select aria-label="Active project" value={project.id} onChange={e => selectProject(e.target.value)}>{state.projects.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></label>
-      <nav className="nav-groups"><div>{nav.slice(0, 2).map(navLink)}</div><div><p>Teams</p>{nav.slice(2, 5).map(navLink)}</div><div>{nav.slice(5).map(navLink)}</div></nav>
-      <div className="sidebar-foot"><button className="viewer-button" onClick={() => { setMobile(false); setDialog('settings'); }}><Avatar name={state.viewer}/><span><strong>{state.viewer}</strong><small>Demo settings</small></span><Settings2 size={16}/></button></div>
-    </aside>
-    <main className="app-main" id="main-content" tabIndex={-1} data-view={route.name}>
+    <a className="skip-link" href="#main-content" tabIndex={mobile ? -1 : undefined} onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
+    {mobile && <div className="mobile-scrim" aria-hidden="true" onClick={closeMobile}/>}
+    <Sidebar state={view} project={project} team={team} route={route} mobile={mobile} onClose={closeMobile} onProject={selectProject} onSettings={openSettings}/>
+    <main className="app-main" id="main-content" tabIndex={-1} inert={mobile} data-view={route.name}>
       <header className="topbar">
-        <div className="topbar-left"><Button className="open-mobile" variant="ghost" size="icon" icon={Menu} aria-label="Open menu" onClick={() => setMobile(true)}/><span className="breadcrumbs"><span>{project.name}</span><ChevronRight size={14}/><strong>{current.label}</strong></span></div>
-        <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><Button variant="ghost" size="icon" icon={Bell} aria-label="Preview notification" title="Preview notification" onClick={previewNotification}/><Button variant="primary" icon={Plus} onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
+        <div className="topbar-left"><Button ref={menuButton} className="open-mobile" variant="ghost" icon={Menu} aria-label="Open menu" aria-controls="workspace-sidebar" aria-expanded={mobile} onClick={() => { dismissPopup(); setMobile(true); }}>Menu</Button><span className="breadcrumbs"><span>{project.name}</span><ChevronRight size={14} aria-hidden="true"/><strong>{subpage || (route.name === 'calendar' && team ? pageTitle : current.label)}</strong></span></div>
+        <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><Button variant="ghost" size="icon" icon={Bell} aria-label="Preview notification" title="Preview notification" onClick={previewNotification}/><Button className="topbar-new-task" variant="primary" icon={Plus} aria-label="New task" onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
       </header>
       <div className="main-wrap">
-        <div className="page-heading"><div><h1>{route.name === 'overview' ? project.name : current.title}</h1><p>{route.name === 'overview'
+        <div className="page-heading"><div><h1>{route.name === 'overview' ? project.name : pageTitle}</h1><p>{route.name === 'overview'
           ? <>{project.reference}<span> / </span>{project.location}<span> · </span>Handover {fmtDate(project.due, { year: true })}</>
-          : route.name === 'checklist' ? 'Where to find each item from the diagram and voice note.' : <>{project.name}<span> · </span>{project.reference}</>}</p></div><span className="demo-label">Demo workspace</span></div>
+          : route.name === 'checklist' ? 'Where to find each item from the diagram and voice note.' : <>{project.name}<span> · </span>{project.reference}</>}</p></div><span className="demo-label">{team ? `${DIVISIONS[team].name} team view` : 'Demo workspace'}</span></div>
         {route.name === 'overview' && <Overview {...props} onOpen={openRecord} onDone={done} onPreviewNotification={previewNotification}/>}
-        {route.name === 'calendar' && <Calendar key={featureKey} {...props} onOpen={openRecord}/>}
+        {route.name === 'calendar' && <Calendar key={featureKey} {...props} team={team} onOpen={openRecord}/>}
         {(route.name === 'design' || route.name === 'production') && (route.focus.tab === 'requests'
           ? <TeamRequests key={featureKey} team={route.name} {...props}/>
           : route.name === 'design'
-            ? <Design key={featureKey} {...props} requestLink={<TeamRequestLink team="design" {...props}/>}/>
-            : <Production key={featureKey} {...props} requestLink={<TeamRequestLink team="production" {...props}/>}/>)}
+            ? <Design key={featureKey} {...props}/>
+            : <Production key={featureKey} {...props}/>)}
         {route.name === 'project' && <Project key={featureKey} {...props} selectProject={selectProject}/>}
         {route.name === 'assistant' && <Assistant key={featureKey} {...props}/>}
-        {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification}/>}
+        {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification} onPersona={openSettings}/>}
       </div>
     </main>
-    {dialog === 'newtask' && <NewTask project={project} owner={state.viewer} division={route.name} remindBefore={state.preferences.remindBefore} onClose={() => setDialog(null)} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${state.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); setDialog(null); }} />}
-    {dialog === 'search' && <SearchDialog state={state} onClose={() => setDialog(null)} onOpen={openRecord}/>}
-    {dialog === 'record' && record && <RecordDialog record={record} state={state} onClose={() => setDialog(null)} onGo={openSource} onComplete={done}/>}
-    {dialog === 'settings' && <Settings state={state} onClose={() => setDialog(null)} onUpdate={update} onReset={() => { setState(initialState()); setDialog(null); go('overview'); notify('Sample workspace restored.'); }}/>}
-    <Popup notice={toast} onDismiss={() => { clearTimeout(timer.current); setToast(null); }}/>
+    {dialog === 'newtask' && <NewTask project={project} viewer={view.viewer} division={route.name} team={team} remindBefore={view.preferences.remindBefore} onClose={closeDialog} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${view.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); closeDialog(); }} />}
+    {dialog === 'search' && <SearchDialog state={view} onClose={closeDialog} onOpen={openRecord}/>}
+    {dialog === 'record' && record && visibleRecord(view, record) && <RecordDialog record={record} state={view} onClose={closeDialog} onGo={openSource} onComplete={done}/>}
+    {dialog === 'settings' && <Settings state={view} onClose={closeDialog} onPersona={switchPersona} onUpdate={update} onReset={() => { if (team) return; setState(initialState()); closeDialog(); go('overview'); notify('Sample workspace restored.'); }}/>}
+    <Popup notice={toast} onDismiss={dismissPopup}/>
   </div>;
 }
 

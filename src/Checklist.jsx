@@ -16,7 +16,7 @@ const sections = [
     { item: 'Weekly report', detail: 'Create or edit a draft, submit it for review, and approve it as the studio lead or project manager.', links: [['Project → Weekly reports', '#project?tab=reports']] },
     { item: 'Payments and conflicts', detail: 'Set deposit and balance instalments against a contract with your own amounts and dates. An instalment can wait for delivery confirmation. Overlapping bookings at one site area are flagged.', links: [['Project → Payments', '#project?tab=payments'], ['Project → Schedule conflicts', '#project?tab=vendors']] },
     { item: 'RFI and RFC requests', detail: 'Send a Request for Information or Request for Confirmation to a team or a named recipient. Track the reply on the same thread.', links: [['Project → RFI / RFC', '#project?tab=requests']] },
-    { item: 'The related team receives the request and answers back', detail: 'Try a Project → Design RFC. Record a confirmation or request changes in Design, then reopen the original Project thread to see the decision and reply.', links: [['Design → Team requests', '#design?tab=requests'], ['Production → Team requests', '#production?tab=requests']] },
+    { item: 'The related team receives the request and answers back', detail: 'Try a Project → Design RFC. Switch Acting as to Maya and reply from Design’s Team requests. The reply appears on the same Project thread; no other Project records are shared with Design.', links: [['Design → Team requests', '#design?tab=requests'], ['Production → Team requests', '#production?tab=requests']] },
   ] },
   { title: 'Production', summary: 'Build specifications, costs and dates', rows: [
     { item: 'BOQ builder', detail: 'Add a custom line or reuse a spec. Quantity and unit cost calculate the line and BOQ totals.', links: [['Production → Bill of quantities', '#production?tab=boq']] },
@@ -28,11 +28,11 @@ const sections = [
   ] },
   { title: 'Shared records and notifications', summary: 'What the browser demo simulates', rows: [
     { item: 'Shared database / save information once', detail: 'Change a record in a team workspace and the calendar and alerts use the same saved record. This is browser storage, not a database shared between users.', status: 'simulation', links: [['Shared calendar', '#calendar']] },
-    { item: 'Automatic notifications: approvals, due dates, invoices and issues', detail: 'Submitting a report or flagging an issue shows a pop-up. The bell previews a reminder from the current project. Nothing is sent outside the demo.', status: 'simulation', links: [['Preview a pop-up', 'popup']] },
+    { item: 'Automatic notifications: approvals, due dates, invoices and issues', detail: 'Submitting a report or flagging an issue shows a pop-up. The bell previews a reminder for the current project and demo role. Nothing is sent outside the demo.', status: 'simulation', links: [['Preview a pop-up', 'popup']] },
     { item: 'One-click staff updates and overdue escalation', detail: 'Mark an open task done to see the update pop up. The overdue preview uses the fixed demo date, not a background schedule.', status: 'simulation', links: [['Overview → Open tasks', '#overview']] },
     { item: 'Studio lead, project manager and team recipients', detail: 'The pop-up can show who would be notified. There are no separate inboxes or actual message delivery.', status: 'simulation', links: [['Preview recipients', 'popup']] },
-    { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch week or month, filter teams and open the original record. Export .ics to import into Google Calendar or another calendar; there is no live sync.', links: [['Studio calendar → Export .ics', '#calendar']] },
-    { item: 'Real accounts and role-based access for the full team', detail: 'Office/owner and the three divisions are represented by demo personas. Separate accounts, permissions, cross-device sync and external push delivery are not implemented.', status: 'planned', links: [] },
+    { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch between week and month and open the original record. Studio lead can filter all teams; team views and .ics exports show only that team’s dates and shared requests. There is no live sync.', links: [['Studio calendar → Export .ics', '#calendar']] },
+    { item: 'Team views and real accounts', detail: 'Acting as changes the sidebar, records, search and calendar. Try Maya for Design only, or Studio lead for all three workspaces. It is a role preview in this browser, not real sign-in, permissions or cross-device sync.', status: 'simulation', links: [['Try Acting as', 'persona']] },
   ] },
   { title: 'AI assistant (phase 3)', summary: 'Scripted previews, not an AI integration', rows: [
     { item: 'Reads contracts', detail: 'The preview lists dates from saved contract fields. It does not read or interpret an uploaded agreement.', status: 'preview', links: [['Assistant → Contract dates', '#assistant?preview=contract']] },
@@ -41,17 +41,18 @@ const sections = [
   ] },
 ];
 
-const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', preview: 'Phase 3 preview', planned: 'Not in this demo' };
+const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', preview: 'Phase 3 preview' };
 
-export default function Checklist({ onPreviewNotification }) {
+export default function Checklist({ onPreviewNotification, onPersona }) {
+  const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
-    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. The workspaces and recipients use sample names. Changes stay in this browser.</p>
+    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. On a phone, open <strong>Menu</strong> to find the workspace pages and switch demo roles. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }, i) => <section className="coverage-section" key={title} aria-labelledby={`coverage-${i}`}>
       <header><h2 id={`coverage-${i}`}>{title}</h2><p>{summary}</p></header>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
         <div className="coverage-copy"><h3>{item}</h3><p>{detail}</p></div>
-        <div className="coverage-links">{links.map(([text, href]) => href === 'popup'
-          ? <button type="button" key={text} className="text-button" onClick={onPreviewNotification}>{text}<ArrowRight size={13} aria-hidden="true"/></button>
+        <div className="coverage-links">{links.map(([text, href]) => actions[href]
+          ? <button type="button" key={text} className="text-button" onClick={actions[href]}>{text}<ArrowRight size={13} aria-hidden="true"/></button>
           : <a key={text} href={href}>{text}<ArrowRight size={13} aria-hidden="true"/></a>)}</div>
         <span className={`coverage-status coverage-${status}`}>{status === 'ready' && <Check size={13} aria-hidden="true"/>}{statusLabels[status]}</span>
       </li>)}</ul>

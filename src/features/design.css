@@ -1,6 +1,4 @@
-.design-topline, .design-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
-.design-topline { justify-content: space-between; }
-.design-topline .tabs { flex: 1; }
+.design-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
 .design-overview-grid { grid-template-columns: minmax(0, 1.2fr) minmax(258px, 1fr); align-items: start; }
 .design-contract-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 9px; }
 .design-contract-summary h3 { font-size: 15px; margin-top: 3px; }
@@ -59,7 +57,6 @@
 .design-parse-title { overflow-wrap: anywhere; }
 @media (max-width: 850px) {
   .design-overview-grid { grid-template-columns: 1fr; }
-  .design-topline .tabs { flex-basis: 100%; }
 }
 @media (max-width: 580px) {
   .design-parse-row { grid-template-columns: 16px minmax(0, 1fr) 91px; }

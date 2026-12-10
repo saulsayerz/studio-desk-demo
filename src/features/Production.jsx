@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownToLine, ArrowRight, BookmarkPlus, ChevronDown, Plus, Search, X } from 'lucide-react';
-import { Badge, Button, Empty, Field, Modal, SectionHead, Tabs, cx } from '../ui.jsx';
-import { DEMO_TODAY, PEOPLE, addDays, currency, fmtDate, uid } from '../model.js';
+import { Badge, Button, Empty, Field, Modal, SectionHead, cx } from '../ui.jsx';
+import { teamOwners, teamSection } from '../access.js';
+import { DEMO_TODAY, addDays, currency, fmtDate, uid } from '../model.js';
 import { CATALOGUE } from './catalogue.js';
 import './production.css';
 
@@ -29,14 +30,15 @@ function LineDetails({ item, onChange }) {
     <Field label="Dimensions"><input value={item.dimensions || ''} onChange={e => set('dimensions', e.target.value)} placeholder="W × D × H"/></Field>
     <Field label="Materials"><input value={item.material || ''} onChange={e => set('material', e.target.value)}/></Field>
     <Field label="Supplier"><input value={item.supplier || ''} onChange={e => set('supplier', e.target.value)}/></Field>
-    <Field label="Owner"><select value={item.owner || ''} onChange={e => set('owner', e.target.value)}><option value="">Unassigned</option>{[...new Set([...PEOPLE, item.owner].filter(Boolean))].map(p => <option key={p}>{p}</option>)}</select></Field>
+    <Field label="Owner"><select value={item.owner || ''} onChange={e => set('owner', e.target.value)}><option value="">Unassigned</option>{teamOwners('production', item.owner).map(p => <option key={p}>{p}</option>)}</select></Field>
   </div>;
 }
 
-export default function Production({ state, project, update, go, focus, requestLink }) {
+export default function Production({ state, project, update, go, focus }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All pieces');
-  const [selected, setSelected] = useState(focus.item || null);
+  const [view] = teamSection('production', focus.tab);
+  const [selected, setSelected] = useState(view === 'library' ? focus.item || null : null);
   const [editing, setEditing] = useState(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState(blankLine);
@@ -44,7 +46,6 @@ export default function Production({ state, project, update, go, focus, requestL
   const [photoError, setPhotoError] = useState('');
   const [issueText, setIssueText] = useState('');
   const [issueFor, setIssueFor] = useState(null);
-  const view = focus.tab === 'boq' ? 'boq' : 'library';
   const rows = state.boq.filter(row => row.projectId === project.id);
   const library = [...state.catalogue, ...CATALOGUE];
   const cats = ['All pieces', ...new Set(library.map(x => x.category))];
@@ -137,7 +138,6 @@ export default function Production({ state, project, update, go, focus, requestL
   </div>;
 
   return <div className="feature-stack production-page">
-    <div className="production-nav"><Tabs items={[{ id: 'library', label: 'Past builds' }, { id: 'boq', label: 'Bill of quantities', count: rows.length }]} active={view} onChange={tab => go('production', tab === 'boq' ? { tab } : {})} label="Production sections"/>{requestLink}</div>
     {view === 'library' ? <section className="production-catalogue">
       <SectionHead title="Past builds" subtitle={`${library.length} specifications to reuse`}/>
       <div className="catalogue-controls">

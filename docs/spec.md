@@ -97,7 +97,7 @@ These acceptance criteria describe the intended system, not a claim that the pro
 
 ### Not delivered by this repository
 
-- A server, shared database, synchronization across users/devices, authentication, roles, or access control.
+- A server, shared database, synchronization across users/devices, real user roles, authentication, or enforced access control. Acting as is a browser-only role preview for the sample data.
 - Real email, push, or external notifications; director/team notification delivery; background scheduled jobs.
 - Actual integration with WhatsApp, Google Calendar accounts, vendor systems, or other external services. `.ics` export is not automatic account sync.
 - A production costing/BOQ engine or shared document/photo storage.

@@ -1,0 +1,60 @@
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Sparkles, Truck, Wallet, X } from 'lucide-react';
+import { TEAM_SECTIONS, homeFor, routeHref, teamSection } from './access.js';
+import { DIVISIONS } from './model.js';
+import { Avatar, Button, cx } from './ui.jsx';
+
+const teamIcons = { design: PenTool, project: ClipboardList, production: Factory };
+const sectionIcons = { overview: House, contracts: FileText, tasks: ListChecks, invoices: Wallet, meetings: NotebookPen,
+  requests: MessageSquare, sites: MapPin, vendors: Truck, reports: ClipboardList, payments: Wallet, library: BookOpen, boq: Package };
+
+function sectionCount(state, project, team, section) {
+  const key = { contracts: team === 'design' ? 'designContracts' : 'projectContracts', tasks: 'tasks', invoices: 'invoices',
+    meetings: 'meetings', requests: 'requests', vendors: 'vendors', reports: 'reports', payments: 'invoices', boq: 'boq' }[section];
+  if (!key) return null;
+  return state[key].filter(row => row.projectId === project.id && (!row.division || row.division === team)
+    && (section !== 'requests' || row.to === team && row.status === 'open')
+    && (section !== 'payments' || row.status === 'pending')).length;
+}
+
+export default function Sidebar({ state, project, team, route, mobile, onClose, onProject, onSettings }) {
+  const activeSection = teamSection(route.name, route.focus.tab)?.[0];
+  const scopeLabel = team ? `${DIVISIONS[team].name} team` : 'Studio-wide view';
+
+  function link({ name, label, icon: Icon, section, count, group, active, extra }) {
+    const topSection = section === TEAM_SECTIONS[name]?.[0]?.[0];
+    return <a className={cx('nav-item', group && 'nav-team-open', section && !team && 'nav-child', active && 'nav-active')}
+      key={section || name} href={routeHref(name, section && !topSection ? { tab: section } : {})} aria-current={active ? 'page' : undefined} onClick={onClose}>
+      {Icon && <Icon size={17} aria-hidden="true"/>}<span>{label}</span>
+      {count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}{extra}
+    </a>;
+  }
+
+  function linksFor(name) {
+    return TEAM_SECTIONS[name].map(([id, label]) => link({ name, section: id, label, icon: team ? sectionIcons[id] : null,
+      count: sectionCount(state, project, name, id), active: route.name === name && activeSection === id }));
+  }
+
+  return <aside className={cx('sidebar', mobile && 'sidebar-open')} id="workspace-sidebar" aria-label="Studio Desk sidebar">
+    <div className="sidebar-top"><a className="brand" aria-label="Studio Desk home" href={routeHref(homeFor(state.viewer))} onClick={onClose}><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/><span>Studio Desk</span></a><Button className="close-mobile" size="icon" variant="ghost" aria-label="Close menu" icon={X} onClick={onClose}/></div>
+    <label className="project-picker"><FolderOpen size={17} aria-hidden="true"/><select aria-label="Active project" value={project.id} onChange={e => onProject(e.target.value)}>{state.projects.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select><ChevronDown size={15} aria-hidden="true"/></label>
+    <nav className="nav-groups" aria-label="Workspace navigation">
+      {team ? <>
+        <div><p>{DIVISIONS[team].name} workspace</p>{linksFor(team)}</div>
+        <div>{link({ name: 'calendar', label: `${DIVISIONS[team].name} calendar`, icon: CalendarDays, active: route.name === 'calendar' })}</div>
+      </> : <>
+        <div>{link({ name: 'overview', label: 'Overview', icon: House, active: route.name === 'overview' })}{link({ name: 'calendar', label: 'Calendar', icon: CalendarDays, active: route.name === 'calendar' })}</div>
+        <div><p>Teams</p>{Object.entries(DIVISIONS).map(([name, { name: label }]) => {
+          const current = route.name === name;
+          return <div className="nav-team" key={name}>
+            {link({ name, label, icon: teamIcons[name], group: current, extra: current ? <ChevronDown size={13} className="nav-chevron" aria-hidden="true"/> : <ChevronRight size={13} className="nav-chevron" aria-hidden="true"/> })}
+            {current && <div className="nav-children" role="group" aria-label={`${label} sections`}>{linksFor(name)}</div>}
+          </div>;
+        })}</div>
+        <div>{link({ name: 'assistant', label: 'AI assistant', icon: Sparkles, active: route.name === 'assistant', extra: <span className="sidebar-phase">Preview</span> })}{link({ name: 'checklist', label: 'Demo checklist', icon: ListChecks, active: route.name === 'checklist' })}</div>
+      </>}
+    </nav>
+    <div className="sidebar-foot"><button type="button" className="viewer-button" title="Switch demo persona" aria-label={`Demo settings · ${state.viewer}, ${scopeLabel}`} onClick={onSettings}>
+      <Avatar name={state.viewer}/><span><strong>{state.viewer}</strong><small>{scopeLabel}</small></span><ChevronsUpDown size={16} aria-hidden="true"/>
+    </button></div>
+  </aside>;
+}

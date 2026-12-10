@@ -9,11 +9,13 @@ This is an interactive front-end demo, not the complete service. The [demo check
 ## Walkthrough
 
 1. Start the app using the commands in the root [README](../README.md). It opens with sample project activity and a shared calendar-oriented workspace.
-2. Move between the Design, Project, and Production areas. The divisions present their work in context instead of requiring a general-purpose, highly configurable project-management tool.
+2. Open **Menu** on a phone (the sidebar is already visible on a laptop). As **Studio lead**, choose a team to expand its pages. Select another team to collapse the first. Sections such as **Contracts**, **Tasks**, and **Meeting notes** are full-width sidebar links rather than page tabs.
 3. In Design, click **Suggest editable timeline** to generate milestones from the active contract. Edit a milestone’s owner or dates in **Tasks**. Under **Meeting notes**, paste notes or import a sample `.txt` and confirm the suggested follow-ups. In **Invoices**, link a reminder to a milestone or choose a fixed date.
-4. In Project, open **Vendor schedule**, review the overlap and confirm the sample worktop delivery. Under **Weekly reports**, edit and submit a draft to see the approval pop-up. Approve the report as **Studio lead** or **Project manager** (switch roles in Demo settings). Review instalments in **Payments** and send an RFI/RFC to Design or Production. Open **Team requests** on the destination workspace to answer it.
+4. In Project, open **Vendor schedule**, review the overlap and confirm the sample worktop delivery. Under **Weekly reports**, edit and submit a draft to see the approval pop-up. Approve the report as **Studio lead** or **Project manager**. In **RFI / RFC**, send a confirmation request to Maya. Click the name at the bottom of the menu and set **Acting as → Maya**. Open **Team requests** to answer, then switch back to **Studio lead** or **Project manager** to see the reply on the original Project thread.
 5. In Production, find `001 CH` in **Past builds**, open its spec and add it to the **Bill of quantities**. Change the quantity or start date, flag an issue, or save a new build with an optional local photo to reuse on another project.
-6. Return to the shared calendar or activity/attention views to see dates and updates together. Click the bell to preview a simulated reminder. Under **AI assistant**, try a request digest or weekly report preview. These are rule-based examples. An `.ics` export is a downloadable file, not live Google Calendar sync.
+6. Return to the calendar to see dates and updates together. As Maya, you’ll only see Design work and RFI/RFC deadlines shared with Design; try search or **Export .ics** to confirm the same scope. The bell previews a reminder for the current view. Switch back to Studio lead for the combined calendar, overview, and **AI assistant** preview. An `.ics` export is a downloadable file, not live Google Calendar sync.
+
+**Acting as** is a browser-only role preview: Maya, Nico, Rae and Nadia see Design; the Project manager and Dimas see Project; Alya sees Production. Studio lead can see all three and change global demo settings. The project picker gives shared project context. An RFI/RFC is visible to both teams on the thread without opening the other team’s workspace. Switching roles doesn’t move, delete, or reset your saved records.
 
 Exact controls may vary as the prototype evolves. Content is sample data; do not treat displayed people, projects, suppliers, dates, amounts, or other records as client records.
 
@@ -21,9 +23,9 @@ Exact controls may vary as the prototype evolves. Content is sample data; do not
 
 | In this prototype | Not implemented here |
 | --- | --- |
-| Three team-specific workspace areas; shared calendar view; sample contracts, tasks, payments, reports, requests and production records | Server-side or multi-user persistence, a shared database, account/role management, or access control |
+| Team-scoped demo personas, sidebar navigation, calendar and search; Studio lead view across all teams | Server-side or multi-user persistence, a shared database, real sign-in, or enforced permissions |
 | Local interactions that update the demo state in one browser | Cross-device synchronization, real-time collaboration, email/push notifications, or director delivery |
-| Rule-based in-app attention indicators, simulated pop-ups, and report review using demo dates and settings | Background scheduling, actual access controls, or external notifications |
+| Rule-based in-app attention indicators, simulated pop-ups, and report review using demo dates and settings | Background scheduling or external notifications |
 | Calendar export as an `.ics` file | Automatic account linking or two-way Google Calendar synchronization |
 | Costed BOQ lines, reusable photos/specs, and scripted assistant samples using saved fields | A production-ready BOQ/costing engine, AI model, or PDF interpretation |
 

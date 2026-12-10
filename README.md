@@ -2,7 +2,7 @@
 
 Studio Desk is a lightweight, browser-based demo of a shared workspace for Design, Project, and Production teams. It brings project dates, team tasks, vendor coordination, payment reminders, requests, and production records into one calm, calendar-led interface.
 
-The repository is a **front-end prototype**, not a production service. It uses seeded demo content and saves changes in the current browser only. It has no server, shared database, account system, real push/email notifications, or connected AI. See [the demo guide](docs/README.md) and [the product requirements](docs/spec.md).
+The repository is a **front-end prototype**, not a production service. **Acting as** previews which records and pages each team sees. It uses sample content and saves changes in the current browser. There is no server, sign-in, enforced permissions, external notification delivery, or connected AI. See [the demo guide](docs/README.md) and [the product requirements](docs/spec.md).
 
 ## Run locally
 

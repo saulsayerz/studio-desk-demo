@@ -15,16 +15,17 @@ function weekLabel(iso) {
 const status = e => ['done', 'paid', 'complete', 'delivered'].includes(e.status)
   ? 'finished' : e.kind === 'task' && e.end < DEMO_TODAY ? 'late' : '';
 const name = e => e.title.replace(/^Start: /, '');
+const eventGroup = e => e.shared ? 'shared' : e.division;
 
 function CalendarItem({ event, onOpen }) {
-  return <button className={cx('calendar-item', `team-${event.division}`, status(event))} onClick={() => onOpen(event)} type="button" title={name(event)}>
+  return <button className={cx('calendar-item', `team-${eventGroup(event)}`, status(event))} onClick={() => onOpen(event)} type="button" title={name(event)}>
     <span className="event-dot" aria-hidden="true"/><span>{name(event)}</span>
   </button>;
 }
 
 function DayButton({ date, selected, month, events, onSelect }) {
   const today = date === DEMO_TODAY;
-  const teams = [...new Set(events.map(e => e.division))];
+  const teams = [...new Set(events.map(eventGroup))];
   return <button className={cx('day-label', today && 'date-today')} type="button" onClick={() => onSelect(date)} aria-label={`Show ${fmtDate(date, { year: true })}${today ? ', demo today' : ''}`} aria-pressed={selected === date}>
     {!month && <span className="day-name">{dateParts(date, { weekday: 'short' })}</span>}
     <strong>{Number(date.slice(-2))}</strong>
@@ -40,7 +41,7 @@ function WeekGrid({ date, events, compact, selected, onSelect, onOpen }) {
     <div className="week-head seven-cols">{days.map((day, i) => <div key={day} className={cx(i >= 5 && 'weekend', day === selected && 'selected-date')}>
       <DayButton date={day} selected={selected} events={eventsOn(events, day)} onSelect={onSelect}/>
     </div>)}</div>
-    {spans.length > 0 && <div className="week-ranges seven-cols" aria-label="Multi-day work">{spans.map(({ event, row, column, width }) => <button key={event.id} type="button" style={{ gridColumn: `${column} / span ${width}`, gridRow: row }} className={cx('range-event', `team-${event.division}`, status(event))} onClick={() => onOpen(event)} title={`${name(event)} · ${fmtDate(event.date)}–${fmtDate(event.end)}`}>
+    {spans.length > 0 && <div className="week-ranges seven-cols" aria-label="Multi-day work">{spans.map(({ event, row, column, width }) => <button key={event.id} type="button" style={{ gridColumn: `${column} / span ${width}`, gridRow: row }} className={cx('range-event', `team-${eventGroup(event)}`, status(event))} onClick={() => onOpen(event)} title={`${name(event)} · ${fmtDate(event.date)}–${fmtDate(event.end)}`}>
       <span>{name(event)}</span>
     </button>)}</div>}
     <div className="week-events seven-cols">{days.map((day, i) => { const items = eventsOn(events, day).filter(e => e.date === e.end); const limit = compact ? 3 : 5; return <div key={day} className={cx('week-event-cell', i >= 5 && 'weekend')}>
@@ -68,8 +69,9 @@ function MonthGrid({ date, events, selected, onSelect, onOpen }) {
   </div>;
 }
 
-export function CalendarLegend() {
-  return <div className="calendar-legend" aria-label="Event colors">{Object.entries(DIVISIONS).map(([id, d]) => <span className={`team-${id}`} key={id}><i className="event-dot" />{d.name}</span>)}</div>;
+export function CalendarLegend({ team, hasShared } = {}) {
+  const ids = team ? [team] : Object.keys(DIVISIONS);
+  return <div className="calendar-legend" aria-label="Event colors">{ids.map(id => <span className={`team-${id}`} key={id}><i className="event-dot"/>{DIVISIONS[id].name}</span>)}{hasShared && <span className="team-shared"><i className="event-dot"/>Shared requests</span>}</div>;
 }
 
 function DateControls({ mode, onMove, onToday }) {
@@ -80,8 +82,8 @@ function Agenda({ date, events, onOpen, className, projects }) {
   const shown = eventsOn(events, date);
   return <section className={cx('agenda-panel', className)} aria-label="Selected day schedule">
     <div className="agenda-heading"><h3>{dateParts(date, { weekday: 'long', day: 'numeric', month: 'short' })}</h3><span>{shown.length} {shown.length === 1 ? 'item' : 'items'}</span></div>
-    {shown.length ? <ul className="agenda-list">{shown.map(e => <li key={e.id}><button className={cx('agenda-row', `team-${e.division}`, status(e))} type="button" onClick={() => onOpen(e)}>
-      <span className="event-dot" aria-hidden="true"/><span><strong>{name(e)}</strong><small>{DIVISIONS[e.division]?.name}{e.owner && ` · ${e.owner}`}{projects && ` · ${projects.find(p => p.id === e.projectId)?.name ?? ''}`}</small></span>
+    {shown.length ? <ul className="agenda-list">{shown.map(e => <li key={e.id}><button className={cx('agenda-row', `team-${eventGroup(e)}`, status(e))} type="button" onClick={() => onOpen(e)}>
+      <span className="event-dot" aria-hidden="true"/><span><strong>{name(e)}</strong><small>{e.shared ? 'Shared request' : DIVISIONS[e.division]?.name}{e.owner && ` · ${e.owner}`}{projects && ` · ${projects.find(p => p.id === e.projectId)?.name ?? ''}`}</small></span>
     </button></li>)}</ul> : <p className="context-empty">Nothing scheduled.</p>}
   </section>;
 }
@@ -100,25 +102,30 @@ export function WeekPreview({ events, onOpen, onCalendar }) {
   </section>;
 }
 
-export default function Calendar({ state, project, focus, onOpen, notify }) {
+export default function Calendar({ state, project, focus, team, onOpen, notify }) {
   const [date, setDate] = useState(focus?.date || DEMO_TODAY);
   const [selected, setSelected] = useState(focus?.date || DEMO_TODAY);
   const [mode, setMode] = useState('week');
   const [division, setDivision] = useState('all');
   const [acrossProjects, setAcrossProjects] = useState(false);
-  const events = useMemo(() => calendarEvents(state, acrossProjects ? '' : project.id).filter(e => division === 'all' || e.division === division), [state, acrossProjects, project.id, division]);
+  const events = useMemo(() => {
+    const items = calendarEvents(state, acrossProjects ? '' : project.id);
+    // The role's records are already scoped, including both directions of shared requests.
+    if (team) return items.map(e => e.kind === 'request' ? { ...e, shared: true } : e);
+    return division === 'all' ? items : items.filter(e => e.division === division);
+  }, [state, acrossProjects, project.id, division, team]);
   const label = mode === 'week' ? weekLabel(date) : dateParts(date, { month: 'long', year: 'numeric' });
   function go(iso) { setDate(iso); setSelected(iso); }
   function download() {
     const url = URL.createObjectURL(new Blob([buildIcs(events)], { type: 'text/calendar;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'studio-desk.ics'; a.click();
+    const a = document.createElement('a'); a.href = url; a.download = team ? `studio-desk-${team}.ics` : 'studio-desk.ics'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify('Calendar downloaded. Import the .ics file into your calendar app.');
   }
   const props = { date, events, selected, onSelect: setSelected, onOpen };
   return <section className="calendar-page" aria-label="Project calendar">
     <div className="calendar-toolbar"><div className="date-range"><DateControls mode={mode} onMove={offset => go(mode === 'week' ? addDays(date, offset * 7) : shiftMonth(date, offset))} onToday={() => go(DEMO_TODAY)}/><strong>{label}</strong></div><div className="calendar-view-tools"><Tabs items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} active={mode} onChange={setMode} label="Calendar view"/><Button variant="secondary" size="sm" icon={ArrowDownToLine} onClick={download}>Export .ics</Button></div></div>
-    <div className="calendar-filters"><Tabs items={divisionFilters} active={division} onChange={setDivision} label="Filter calendar by team"/><label className="checkbox-label"><input type="checkbox" checked={acrossProjects} onChange={e => setAcrossProjects(e.target.checked)}/> All projects</label></div>
-    <div className="calendar-layout"><div className="calendar-preview">{mode === 'week' ? <WeekGrid {...props}/> : <MonthGrid {...props}/>}<div className="calendar-foot"><CalendarLegend/></div></div><Agenda date={selected} events={events} onOpen={onOpen} projects={acrossProjects ? state.projects : null}/></div>
+    <div className="calendar-filters">{team ? <p className="muted small">{DIVISIONS[team].name} dates and shared request deadlines</p> : <Tabs items={divisionFilters} active={division} onChange={setDivision} label="Filter calendar by team"/>}<label className="checkbox-label"><input type="checkbox" checked={acrossProjects} onChange={e => setAcrossProjects(e.target.checked)}/> All projects</label></div>
+    <div className="calendar-layout"><div className="calendar-preview">{mode === 'week' ? <WeekGrid {...props}/> : <MonthGrid {...props}/>}<div className="calendar-foot"><CalendarLegend team={team} hasShared={team && events.some(e => e.shared)}/></div></div><Agenda date={selected} events={events} onOpen={onOpen} projects={acrossProjects ? state.projects : null}/></div>
   </section>;
 }

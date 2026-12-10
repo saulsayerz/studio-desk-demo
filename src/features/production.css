@@ -1,5 +1,3 @@
-.production-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.production-nav .tabs { flex: 1 1 210px; }
 .catalogue-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 15px; }
 .production-search { width: min(100%, 286px); display: flex; align-items: center; gap: 8px; padding: 0 9px; background: var(--surface); border: 1px solid var(--control-line); border-radius: 5px; color: var(--muted); }
 .production-search > svg { flex: none; }
@@ -79,5 +77,4 @@
   .catalogue-card h3 { font-size: 14px; }
   .spec-modal-grid { grid-template-columns: 1fr; gap: 9px; }
   .spec-modal-grid .prod-art-large { aspect-ratio: 1.5; max-height: 200px; }
-  .production-nav .tabs { flex-basis: 135px; }
 }
