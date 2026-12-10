@@ -1,4 +1,4 @@
-const project = (id, name, client, location, reference, start, due, color) => ({ id, name, client, location, reference, start, due, color });
+const project = (id, name, client, location, reference, start, due, type) => ({ id, name, client, location, reference, start, due, type });
 const task = (id, projectId, title, owner, start, due, status, division, note = '') => ({ id, projectId, title, owner, start, due, status, division, note });
 const contract = (id, projectId, title, reference, start, end, status, note) => ({ id, projectId, title, reference, start, end, status, note });
 const line = (id, catalogueId, title, category, unit, unitCost, quantity, leadDays, start, end, status, problem, owner) => ({ id, projectId: 'laras', catalogueId, title, category, unit, unitCost, quantity, leadDays, start, end, status, problem, owner });
@@ -9,9 +9,9 @@ export function initialState() {
     selectedProject: 'laras',
     viewer: 'Studio lead',
     projects: [
-      project('laras', 'Laras Residence', 'Laras family', 'Surabaya', 'SD–026', '2026-11-23', '2027-01-08', '#3e6b53'),
-      project('sora', 'Sora Studio', 'Sora Creative', 'Bali', 'SD–027', '2026-12-03', '2027-01-22', '#557b92'),
-      project('nami', 'Nami Café', 'Nami Hospitality', 'Bandung', 'SD–028', '2026-12-14', '2027-02-02', '#a9704f'),
+      project('laras', 'Laras Residence', 'Laras family', 'Surabaya', 'SD–026', '2026-11-23', '2027-01-08', 'Residential'),
+      project('sora', 'Sora Studio', 'Sora Creative', 'Bali', 'SD–027', '2026-12-03', '2027-01-22', 'Workplace'),
+      project('nami', 'Nami Café', 'Nami Hospitality', 'Bandung', 'SD–028', '2026-12-14', '2027-02-02', 'Hospitality'),
     ],
     designContracts: [
       contract('d-laras', 'laras', 'Interior design agreement', 'DS-026-A', '2026-11-23', '2026-12-24', 'active', 'Concept, detailed drawings and the final design package.'),
@@ -52,7 +52,7 @@ export function initialState() {
       { id: 'del-43', projectId: 'laras', vendor: 'Linea Build', title: 'Acoustic backing panels', due: '2026-12-21', status: 'pending', owner: 'Rae', reminderDays: 3 },
     ],
     reports: [
-      { id: 'report-50', projectId: 'laras', title: 'Site report · Week 50', date: '2026-12-11', progress: 38, summary: 'Site measurement completed. Electrical first fix is next; confirm veneer finish with Design.', status: 'published' },
+      { id: 'report-50', projectId: 'laras', title: 'Site report · Week 50', date: '2026-12-11', progress: 38, summary: 'Site measurement completed. Electrical first fix is next; confirm veneer finish with Design.', status: 'published', reviewStatus: 'approved', reviewedBy: 'Project manager' },
       { id: 'report-51', projectId: 'laras', title: 'Site report · Week 51', date: '2026-12-18', progress: 52, summary: 'Draft: coordinate the Level 1 booking conflict and confirm the ceiling sequence.', status: 'draft' },
     ],
     requests: [
@@ -68,9 +68,10 @@ export function initialState() {
     catalogue: [],
     activity: [
       { id: 'act-1', projectId: 'laras', division: 'project', title: 'Site measurements confirmed', body: 'Dimas marked Verify site measurements as Done.', date: '2026-12-15', label: 'Team update', tone: 'blue', kind: 'task', itemId: 't-measure', tab: 'tasks' },
-      { id: 'act-2', projectId: 'laras', division: 'design', title: 'Finish approval requested', body: 'RFI-024 was routed from Project to Design.', date: '2026-12-14', label: 'Request', tone: 'green', kind: 'request', itemId: 'req-024', tab: 'requests' },
+      { id: 'act-2', projectId: 'laras', division: 'design', title: 'Finish confirmation requested', body: 'RFI-024 was routed from Project to Design.', date: '2026-12-14', label: 'Request', tone: 'purple', kind: 'request', itemId: 'req-024', tab: 'requests' },
     ],
     seen: [],
+    seenByInbox: {},
     preferences: { remindBefore: 3, updates: true, invoices: true },
   };
 }

@@ -66,7 +66,7 @@ Design principles: quick to understand; low-friction data entry and updates; use
 
 1. A later phase may provide an AI assistant that can read project contracts and draft reports/summaries from available project information.
 2. AI output must be presented as a draft for human review, not silently treated as approved contractual or project truth.
-3. No AI integration, contract-reading capability, or generated report should be represented as present in this repository's current demo.
+3. The current demo may show a scripted preview from saved fields. It must not imply that it interprets contract documents, uses a connected AI, or sends generated reports automatically.
 
 ## 4. Acceptance criteria for the proposed product
 
@@ -100,9 +100,10 @@ These acceptance criteria describe the intended system, not a claim that the pro
 - A server, shared database, synchronization across users/devices, authentication, roles, or access control.
 - Real email, push, or external notifications; director/team notification delivery; background scheduled jobs.
 - Actual integration with WhatsApp, Google Calendar accounts, vendor systems, or other external services. `.ics` export is not automatic account sync.
-- A production costing/BOQ engine or production-grade document/photo storage.
-- AI/LLM assistant, contract interpretation, or report drafting.
-- Verified hosted deployment. Expected URL: <https://saulsayerz.github.io/studio-desk-demo/>; availability is conditional until the repository coordinator verifies it.
+- A production costing/BOQ engine or shared document/photo storage.
+- A connected AI/LLM assistant or interpretation of contract documents. The demo drafts reports from stored values using rules.
+
+The [hosted demo checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) shows which interactions can be tried in a browser and what remains simulated.
 
 Demo content is illustrative. Do not use the sample records as real client, supplier, staff, contract, or financial data.
 

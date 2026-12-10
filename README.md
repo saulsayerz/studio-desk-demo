@@ -18,10 +18,10 @@ Vite prints the local URL after startup. The demo can also be built with `npm ru
 
 ## Deployment
 
-Preview: [Studio Desk on GitHub Pages](https://saulsayerz.github.io/studio-desk-demo/). The Pages workflow tests and builds the `main` branch, then publishes only `dist/`.
+Preview: [Studio Desk on GitHub Pages](https://saulsayerz.github.io/studio-desk-demo/). The [demo checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) maps the diagram and voice note to the screens where you can try each item. The Pages workflow tests and builds the `main` branch, then publishes only `dist/`.
 
 The original client audio is not in the repository. The local timestamped transcription is `docs/transcript.md` and is intentionally gitignored.
 
 ## Design assets
 
-Fraunces and Manrope font files are bundled in `src/assets/fonts/` with their SIL Open Font License notices.
+See the [live product references and design notes](docs/design-notes.md) and the [photo credits](docs/catalogue-images.md). Fraunces and Manrope are bundled with their SIL Open Font License notices.

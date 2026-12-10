@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initialState } from '../src/data.js';
-import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, eventsOn, getAlerts, makeUpdate, vendorConflicts, weekStart } from '../src/model.js';
+import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, designMilestones, eventsOn, getAlerts, getNotifications, layoutWeekRanges, makeUpdate, paymentDue, paymentWaitsForDelivery, seenInInbox, vendorConflicts, weekStart } from '../src/model.js';
 
 test('calendar aligns to Monday and preserves dates across months and years', () => {
   assert.equal(weekStart(DEMO_TODAY), '2026-12-14');
@@ -26,6 +26,30 @@ test('only booked vendors at the same location with intersecting dates are flagg
   assert.equal(vendorConflicts(s.vendors, 'laras').length, 0);
 });
 
+test('weekly work bars clip at the week boundary and overlapping bookings stay separate', () => {
+  const events = [{ title: 'Build', date: '2026-12-10', end: '2026-12-16' },
+    { title: 'First fix', date: '2026-12-16', end: '2026-12-18' },
+    { title: 'Finish', date: '2026-12-19', end: '2026-12-23' },
+    { title: 'One day', date: '2026-12-20', end: '2026-12-20' }];
+  assert.deepEqual(layoutWeekRanges(events, '2026-12-14').map(({ event, column, width, row }) => [event.title, column, width, row]),
+    [['Build', 1, 3, 1], ['First fix', 3, 3, 2], ['Finish', 6, 2, 1]]);
+});
+
+test('contract stages start and finish within the agreement and share their ranges with the calendar', () => {
+  const s = initialState();
+  const c = s.designContracts[0];
+  const stages = designMilestones(c);
+  assert.equal(stages.length, 5);
+  assert.equal(stages[0].start, c.start);
+  assert.equal(stages.at(-1).due, c.end);
+  assert.ok(stages.every(t => t.start >= c.start && t.start <= t.due && t.due <= c.end));
+  assert.ok(designMilestones({ ...c, end: c.start }).every(t => t.due === c.start));
+  s.tasks.push({ ...stages[4], id: 'stage', projectId: c.projectId, division: 'design', status: 'todo' });
+  const event = calendarEvents(s, c.projectId).find(e => e.itemId === 'stage');
+  assert.equal(event.date, stages[4].start);
+  assert.equal(event.end, c.end);
+});
+
 test('marking a task done, delivery confirmed, or invoice paid clears its reminder', () => {
   const s = initialState();
   const ids = ['t-concept', 'del-41', 'inv-026'];
@@ -46,6 +70,72 @@ test('a staff update records a lead inbox entry without mutating the previous st
   assert.equal(next.activity[0].title, 'Task completed');
   assert.equal(next.activity[0].division, 'production');
   assert.equal(next.activity[0].projectId, 'laras');
+});
+
+test('a supplier item can override the reminder window, including reminder on the day only', () => {
+  const s = initialState();
+  const d = s.deliveries.find(d => d.id === 'del-41');
+  d.reminderDays = 0;
+  assert.ok(!getAlerts(s, d.projectId).some(a => a.itemId === d.id));
+  assert.equal(getAlerts(s, d.projectId, d.due).find(a => a.itemId === d.id).label, 'Due today');
+  d.reminderDays = 4;
+  assert.ok(getAlerts(s, d.projectId).some(a => a.itemId === d.id));
+});
+
+test('linked Design invoices follow the milestone date in the calendar and reminders', () => {
+  const s = initialState();
+  const invoice = s.invoices[0];
+  s.tasks.push({ id: 'milestone-test', title: 'Handoff', milestoneKey: 'Handoff', projectId: invoice.projectId, division: 'design', status: 'todo', due: '2026-12-22' });
+  invoice.milestoneId = 'milestone-test';
+  assert.equal(paymentDue(s, invoice), '2026-12-22');
+  assert.equal(calendarEvents(s).find(e => e.itemId === invoice.id).date, '2026-12-22');
+  assert.ok(!getAlerts(s).some(n => n.itemId === invoice.id));
+  s.tasks.at(-1).due = DEMO_TODAY;
+  assert.equal(getAlerts(s).find(n => n.itemId === invoice.id).date, DEMO_TODAY);
+});
+
+test('a delivery-linked instalment starts reminding only after confirmation', () => {
+  const s = initialState();
+  const invoice = s.invoices.find(i => i.id === 'pay-033');
+  invoice.deliveryId = 'del-41';
+  assert.ok(paymentWaitsForDelivery(s, invoice));
+  assert.ok(!getAlerts(s).some(n => n.itemId === invoice.id));
+  s.deliveries.find(d => d.id === 'del-41').status = 'confirmed';
+  assert.ok(!paymentWaitsForDelivery(s, invoice));
+  assert.ok(getAlerts(s).some(n => n.itemId === invoice.id));
+});
+
+test('overdue Design work is escalated into the simulated lead and project manager inboxes', () => {
+  const s = initialState();
+  assert.ok(getNotifications(s, 'Studio lead').some(n => n.itemId === 't-concept' && n.escalated));
+  assert.ok(getNotifications(s, 'Project manager').some(n => n.itemId === 't-concept' && n.escalated));
+});
+
+test('approval notices go to both reviewers and clear on approval without sharing their read state', () => {
+  const s = initialState();
+  Object.assign(s.reports[1], { status: 'published', reviewStatus: 'pending' });
+  const id = `approval-${s.reports[1].id}`;
+  assert.ok(getNotifications(s, 'Studio lead').some(n => n.id === id));
+  assert.ok(getNotifications(s, 'Project manager').some(n => n.id === id));
+  assert.ok(!getNotifications(s, 'Dimas').some(n => n.id === id));
+  s.seen.push(id);
+  assert.ok(seenInInbox(s, 'Studio lead').includes(id));
+  assert.ok(!seenInInbox(s, 'Project manager').includes(id));
+  s.reports[1].reviewStatus = 'approved';
+  assert.ok(!getNotifications(s, 'Project manager').some(n => n.id === id));
+});
+
+test('a named RFC and its reply route to the right inbox even with lead updates off', () => {
+  const s = initialState();
+  s.preferences.updates = false;
+  const record = { id: 'req-testing', projectId: 'laras', type: 'RFC', from: 'project', to: 'design', status: 'open', requestedBy: 'Dimas', assignee: 'Maya' };
+  const sent = makeUpdate(s, d => d.requests.unshift(record), { title: 'RFC routed to Design', division: 'design', kind: 'request', itemId: record.id }, record.projectId);
+  assert.ok(getNotifications(sent, 'Maya').some(n => n.itemId === record.id));
+  assert.ok(getNotifications(sent, 'design').some(n => n.itemId === record.id));
+  assert.ok(!getNotifications(sent, 'Nico').some(n => n.itemId === record.id));
+  assert.ok(!getNotifications(sent, 'Studio lead').some(n => n.itemId === record.id));
+  const answered = makeUpdate(sent, d => { d.requests[0].status = 'answered'; }, { title: 'RFC answered', division: 'project', kind: 'request', itemId: record.id }, record.projectId);
+  assert.ok(getNotifications(answered, 'Dimas').some(n => n.title === 'RFC answered'));
 });
 
 test('ICS exports all-day intervals with escaped content and exclusive end dates', () => {

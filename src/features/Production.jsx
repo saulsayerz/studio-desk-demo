@@ -1,81 +1,211 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowDownToLine, ArrowRight, BookmarkPlus, CalendarDays, ChevronDown, Clock3, Plus, Search, X } from 'lucide-react';
-import { SectionHead, Button, Badge, Modal, Field } from '../ui.jsx';
-import { DEMO_TODAY, addDays, currency, daysBetween, fmtDate, uid } from '../model.js';
+import { AlertTriangle, ArrowDownToLine, ArrowRight, BookmarkPlus, ChevronDown, Plus, Search, X } from 'lucide-react';
+import { Badge, Button, Empty, Field, Modal, SectionHead, Tabs, cx } from '../ui.jsx';
+import { DEMO_TODAY, PEOPLE, addDays, currency, fmtDate, uid } from '../model.js';
 import { CATALOGUE } from './catalogue.js';
 import './production.css';
 
-const artSvg = (kind) => {
-  const common = 'viewBox="0 0 320 210" role="img" aria-label="Furniture product illustration"';
-  const art = {
-    cabinet: '<rect x="42" y="58" width="236" height="112" rx="3" fill="#a77e55"/><path d="M49 65h222v7H49zM49 153h222v8H49z" fill="#76583d"/><path d="M157 74v78M161 74v78" stroke="#d0ae83" stroke-width="2"/><path d="M89 170v16m142-16v16" stroke="#544537" stroke-width="5"/>',
-    bench: '<path d="M53 110q0-10 12-10h190q12 0 12 10v28H53z" fill="#b9c1ac"/><path d="M62 138v35m194-35v35" stroke="#775d45" stroke-width="8"/><path d="M60 119h198" stroke="#d7ddcf" stroke-width="3"/>',
-    panel: '<path d="M48 35h224v142H48z" fill="#b99875"/><path d="M59 40v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132m19-132v132" stroke="#d3b591" stroke-width="5"/><path d="M50 180h220" stroke="#70543d" stroke-width="4"/>',
-    table: '<ellipse cx="160" cy="83" rx="81" ry="34" fill="#d1c1a8"/><path d="M79 83v10q2 28 81 31 78-3 81-31V83q-8 31-81 32T79 83" fill="#a9997d"/><path d="M142 119h36l12 58h-60z" fill="#866f55"/>',
-    pendant: '<path d="M158 25v24" stroke="#6e604f" stroke-width="3"/><path d="M91 102q4-52 69-58 65 6 69 58l-10 8H101z" fill="#c39e68"/><path d="M105 99q55 14 110 0M120 71q40 25 80 0m-93 12q53 25 106 0" fill="none" stroke="#ead1a4" stroke-width="3"/><path d="M105 106h110" stroke="#765e40" stroke-width="3"/>',
-    vanity: '<rect x="60" y="102" width="200" height="56" rx="4" fill="#d0c7b8"/><path d="M60 102h200v14H60z" fill="#a99d89"/><ellipse cx="158" cy="107" rx="33" ry="8" fill="#efeee8"/><path d="M74 158v24m171-24v24" stroke="#725c47" stroke-width="7"/><circle cx="105" cy="137" r="2" fill="#786d5b"/><circle cx="211" cy="137" r="2" fill="#786d5b"/>',
-    chair: '<path d="M104 49q0-8 9-8h94q9 0 9 8v63H104z" fill="#789078"/><path d="M111 53h98v48h-98z" fill="#899b86"/><path d="M118 110q42-16 84 0l-8 27h-68z" fill="#b99870"/><path d="M126 137l-16 49m89-49 16 49m-93-48 11 48m53-48-10 48" stroke="#495c4b" stroke-width="7" stroke-linecap="round"/><path d="M106 56h-6v47h7m107-47h6v47h-7" fill="none" stroke="#4b5d4c" stroke-width="5"/>',
-  };
-  return `<svg ${common} xmlns="http://www.w3.org/2000/svg"><rect width="320" height="210" fill="#eee9df"/><ellipse cx="160" cy="185" rx="122" ry="9" fill="#ddd5c8"/>${Object.hasOwn(art, kind) ? art[kind] : art.cabinet}</svg>`;
-};
+const blankLine = () => ({ title: '', category: 'Custom', unit: 'unit', unitCost: '', quantity: 1, leadDays: 14, start: DEMO_TODAY, dimensions: '', material: '', supplier: '', owner: '', image: '' });
+const lineTotal = row => Number(row.unitCost) * Number(row.quantity);
+const libraryOrder = item => item.code === '001 CH' ? 0 : item.image ? 1 : 2;
+const codeKey = value => String(value || '').toLowerCase().replace(/[\s-]/g, '');
+const lineStatuses = { planned: 'Planned', 'in-progress': 'In progress', done: 'Done' };
+const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
 function ProductArt({ item, large = false }) {
-  return <span className={`prod-art ${large ? 'prod-art-large' : ''}`} style={{ display: 'block', '--art-accent': item.color }} dangerouslySetInnerHTML={{ __html: artSvg(item.art) }} />;
+  return <span className={cx('prod-art', large && 'prod-art-large')}>
+    {item?.image ? <img src={item.image} alt={item.imageAlt || (item.imageCredit ? 'Furniture reference' : `Photo for ${item.title}`)} loading={large ? 'eager' : 'lazy'}/>
+      : <span className="art-placeholder">No photo</span>}
+  </span>;
 }
 
-export default function Production({ state, project, update, notify, go, focus }) {
+function LineDetails({ item, onChange }) {
+  const set = (key, value) => onChange({ ...item, [key]: value });
+  return <div className="form-grid">
+    <Field label="Quantity" required><input type="number" min="0.01" step="any" required value={item.quantity} onChange={e => set('quantity', e.target.value)}/></Field>
+    <Field label="Unit cost (IDR)" required><input type="number" min="0" required value={item.unitCost} onChange={e => set('unitCost', e.target.value)}/></Field>
+    <Field label="Production start" required><input type="date" required value={item.start} onChange={e => set('start', e.target.value)}/></Field>
+    <Field label="Lead time (days)" required><input type="number" min="0" max="1000" required value={item.leadDays} onChange={e => set('leadDays', e.target.value)}/></Field>
+    <Field label="Dimensions"><input value={item.dimensions || ''} onChange={e => set('dimensions', e.target.value)} placeholder="W × D × H"/></Field>
+    <Field label="Materials"><input value={item.material || ''} onChange={e => set('material', e.target.value)}/></Field>
+    <Field label="Supplier"><input value={item.supplier || ''} onChange={e => set('supplier', e.target.value)}/></Field>
+    <Field label="Owner"><select value={item.owner || ''} onChange={e => set('owner', e.target.value)}><option value="">Unassigned</option>{[...new Set([...PEOPLE, item.owner].filter(Boolean))].map(p => <option key={p}>{p}</option>)}</select></Field>
+  </div>;
+}
+
+export default function Production({ state, project, update, go, focus, requestLink }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All pieces');
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(focus.item || null);
   const [editing, setEditing] = useState(null);
   const [customOpen, setCustomOpen] = useState(false);
-  const [custom, setCustom] = useState({ title: '', category: 'Custom', unit: 'unit', unitCost: '', quantity: 1, leadDays: 14, start: DEMO_TODAY, dimensions: '', material: '', supplier: '' });
+  const [custom, setCustom] = useState(blankLine);
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [issueText, setIssueText] = useState('');
   const [issueFor, setIssueFor] = useState(null);
-  const rows = (state?.boq || []).filter((row) => row.projectId === project?.id);
-  const library = [...(state?.catalogue || []), ...CATALOGUE];
-  const cats = ['All pieces', ...new Set(library.map((x) => x.category))];
-  const catalogue = library.filter((x) => (category === 'All pieces' || x.category === category) && `${x.code || ''} ${x.title} ${x.category} ${x.material} ${x.supplier || ''}`.toLowerCase().includes(query.toLowerCase()));
-  const total = rows.reduce((sum, row) => sum + Number(row.unitCost || 0) * Number(row.quantity || 0), 0);
-  const active = rows.filter((r) => r.status === 'in-progress').length;
-  const flagged = rows.filter((r) => r.problem).length;
-  const maxLead = rows.reduce((n, r) => Math.max(n, Number(r.leadDays) || 0), 0);
-  const selectedItem = selected && library.find((x) => x.id === selected);
-  const updateRows = (recipe, notice) => update((draft) => recipe(draft), notice);
-  const addItem = (item, values = {}) => {
+  const view = focus.tab === 'boq' ? 'boq' : 'library';
+  const rows = state.boq.filter(row => row.projectId === project.id);
+  const library = [...state.catalogue, ...CATALOGUE];
+  const cats = ['All pieces', ...new Set(library.map(x => x.category))];
+  const q = query.trim().toLowerCase();
+  const codeQuery = codeKey(q);
+  const catalogue = library.filter(x => (category === 'All pieces' || x.category === category)
+    && (`${x.code || ''} ${x.title} ${x.category} ${x.material} ${x.supplier || ''}`.toLowerCase().includes(q) || (codeQuery && codeKey(x.code).includes(codeQuery))))
+    .sort((a, b) => libraryOrder(a) - libraryOrder(b));
+  const total = rows.reduce((sum, row) => sum + lineTotal(row), 0);
+  const selectedItem = selected && library.find(x => x.id === selected);
+
+  useEffect(() => {
+    if (view !== 'boq' || !focus.id) return;
+    const frame = requestAnimationFrame(() => [...document.querySelectorAll('.boq-row-focus')].find(el => el.getClientRects().length)?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [view, focus.id]);
+
+  function addItem(item, values) {
+    const id = uid('boq');
     const start = values.start || DEMO_TODAY;
-    const entry = { id: uid('boq'), projectId: project.id, catalogueId: item.id, code: item.code || '', title: item.title, category: item.category, unit: item.unit, unitCost: Number(item.unitCost), quantity: Number(values.quantity || 1), leadDays: Number(item.leadDays), start, end: addDays(start, Number(item.leadDays)), status: 'planned', problem: '', dimensions: item.dimensions || '', material: item.material || '', supplier: item.supplier || '', pastProject: item.pastProject || '' };
-    updateRows((draft) => { draft.boq ||= []; draft.boq.push(entry); }, { title: 'Added to production', body: `${item.title} is now in the project BOQ.`, division: 'Production' });
-    setSelected(null); notify?.(`${item.title} added to BOQ`);
-  };
-  const saveCustom = (e) => { e.preventDefault(); if (!custom.title.trim()) return; addItem({ ...custom, id: `custom-${uid('piece')}`, title: custom.title.trim(), unitCost: Number(custom.unitCost) || 0, leadDays: Number(custom.leadDays) || 0 }, custom); setCustomOpen(false); setCustom({ title: '', category: 'Custom', unit: 'unit', unitCost: '', quantity: 1, leadDays: 14, start: DEMO_TODAY, dimensions: '', material: '', supplier: '' }); };
-  const saveEdit = (e) => { e.preventDefault(); const start = editing.start || DEMO_TODAY; updateRows((draft) => { const r = draft.boq.find((x) => x.id === editing.id); if (r) Object.assign(r, { quantity: Number(editing.quantity), unitCost: Number(editing.unitCost), start, leadDays: Number(editing.leadDays), end: addDays(start, Number(editing.leadDays)) }); }, { title: 'Production line updated', body: editing.title, division: 'Production' }); setEditing(null); };
-  const updateLine = (id, changes) => updateRows((draft) => { const row = draft.boq.find((x) => x.id === id); if (row) Object.assign(row, changes); }, { title: 'Production status updated', body: 'The project BOQ has been updated.', division: 'Production' });
-  const openFocus = ['boq', 'production'].includes(focus?.kind) ? focus.id : null;
-  useEffect(() => { if (!openFocus) return; const frame = requestAnimationFrame(() => document.querySelector('.production-table .focus-row')?.scrollIntoView({ block: 'center' })); return () => cancelAnimationFrame(frame); }, [openFocus]);
-  const downloadCsv = () => { const safe = rows.map((r) => [r.code, r.title, r.category, r.unit, r.quantity, r.unitCost, r.leadDays, r.start, r.end, r.dimensions, r.material, r.supplier, r.status, r.problem].map((x) => { const s = String(x ?? ''); return `"${(/^[\s]*[=+\-@]/.test(s) && typeof x !== 'number' ? "'" + s : s).replaceAll('"', '""')}"`; }).join(',')).join('\n'); const blob = new Blob([`Code,Item,Category,Unit,Quantity,Unit cost (IDR),Lead days,Start,ETA,Dimensions,Materials,Supplier,Status,Issue\n${safe}`], { type: 'text/csv' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${(project?.name || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-production.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-  const issueSubmit = (e) => { e.preventDefault(); if (!issueFor) return; updateLine(issueFor.id, { problem: issueText.trim() }); setIssueFor(null); setIssueText(''); notify?.('Issue flag updated'); };
-  const saveToLibrary = (row) => {
-    const record = { id: uid('saved'), code: `NEW ${String((state?.catalogue || []).length + 1).padStart(3, '0')}`, title: row.title, category: row.category || 'Furniture', unit: row.unit || 'unit', unitCost: Number(row.unitCost) || 0, leadDays: Number(row.leadDays) || Math.max(0, daysBetween(row.start, row.end) || 0), dimensions: row.dimensions || 'Add dimensions', material: row.material || 'Add material specification', finish: 'As built', supplier: row.supplier || 'Studio supplier', pastProject: project.name, historyStart: row.start, historyEnd: row.end, description: `Saved from ${project.name} production BOQ.`, art: 'chair', color: '#71836f' };
-    updateRows((draft) => { draft.catalogue ||= []; if (!draft.catalogue.some(x => x.title.toLowerCase() === record.title.toLowerCase())) draft.catalogue.unshift(record); }, { title: 'Past build saved', body: `${record.title} is available for reuse in future projects.`, division: 'production' });
-    notify?.(`${row.title} saved to the past-build catalogue`);
-  };
+    const entry = { id, projectId: project.id, catalogueId: item.id, code: item.code || '', title: item.title,
+      category: item.category, unit: item.unit, unitCost: Number(item.unitCost), quantity: Number(values.quantity),
+      leadDays: Number(item.leadDays), start, end: addDays(start, Number(item.leadDays)), status: 'planned', problem: '',
+      dimensions: item.dimensions || '', material: item.material || '', supplier: item.supplier || '', owner: item.owner || '',
+      pastProject: item.pastProject || '', finish: item.finish || '', image: item.imageCredit ? '' : item.image || '' };
+    update(draft => { draft.boq.push(entry); }, { title: 'Added to BOQ', body: item.title, division: 'production', kind: 'boq', itemId: id, tab: 'boq', recipient: entry.owner });
+    setSelected(null);
+    setCustomOpen(false);
+    go('production', { tab: 'boq', id, kind: 'boq' });
+  }
+
+  async function pickPhoto(file) {
+    setPhotoError('');
+    if (!file) return;
+    if (!imageTypes.includes(file.type) || file.size > 5 * 1024 * 1024) { setPhotoError('Choose a JPEG, PNG or WebP under 5 MB.'); return; }
+    setPhotoPending(true);
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        setCustom(value => ({ ...value, image: canvas.toDataURL('image/jpeg', .76) }));
+      } finally { bitmap.close(); }
+    } catch { setPhotoError('This image could not be opened. Try another file.'); }
+    finally { setPhotoPending(false); }
+  }
+
+  function updateLine(row, changes, title) {
+    update(draft => { Object.assign(draft.boq.find(x => x.id === row.id), changes); },
+      { title, body: row.title, division: 'production', itemId: row.id, kind: 'boq', tab: 'boq', recipient: changes.owner ?? row.owner });
+  }
+
+  function saveToLibrary(row) {
+    const existing = library.find(x => x.id === row.catalogueId || x.title.trim().toLowerCase() === row.title.trim().toLowerCase());
+    if (existing) { setSelected(existing.id); return; }
+    const record = { id: uid('saved'), code: `NEW ${String(state.catalogue.length + 1).padStart(3, '0')}`, title: row.title,
+      category: row.category || 'Furniture', unit: row.unit, unitCost: row.unitCost, leadDays: row.leadDays,
+      dimensions: row.dimensions, material: row.material, finish: row.finish, supplier: row.supplier, owner: row.owner,
+      pastProject: project.name, historyStart: row.start, historyEnd: row.end, description: `Saved from ${project.name}.`, image: row.image || '' };
+    update(draft => { draft.catalogue.unshift(record); }, { title: 'Build saved to the catalogue', body: row.title, division: 'production' });
+    setSelected(record.id);
+  }
+
+  function downloadCsv() {
+    const cell = value => { const s = String(value ?? ''); return `"${(/^[\s]*[=+\-@]/.test(s) && typeof value !== 'number' ? "'" + s : s).replaceAll('"', '""')}"`; };
+    const header = 'Code,Item,Category,Unit,Quantity,Unit cost (IDR),Lead days,Start,ETA,Dimensions,Materials,Supplier,Owner,Status,Issue';
+    const data = rows.map(r => [r.code, r.title, r.category, r.unit, r.quantity, r.unitCost, r.leadDays, r.start, r.end, r.dimensions, r.material, r.supplier, r.owner, r.status, r.problem].map(cell).join(','));
+    const url = URL.createObjectURL(new Blob([[header, ...data].join('\n')], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-production.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const openCustom = () => { setCustom(blankLine()); setPhotoError(''); setCustomOpen(true); };
+  const lineArt = row => row.image ? row : library.find(x => x.id === row.catalogueId);
+  const openIssue = row => { setIssueFor(row); setIssueText(row.problem || ''); };
+  const statusSelect = row => <label className="status-select-wrap">
+    <select aria-label={`Status for ${row.title}`} value={row.status} onChange={e => updateLine(row, { status: e.target.value }, 'Production status updated')}>
+      {Object.entries(lineStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+    </select><Badge tone={row.status === 'planned' ? 'neutral' : 'blue'}>{lineStatuses[row.status]}</Badge><ChevronDown size={12} aria-hidden="true"/>
+  </label>;
+  const controls = row => <div className="boq-actions">
+    <button className={cx('line-control', row.problem && 'line-flagged')} type="button" onClick={() => openIssue(row)} title={row.problem || undefined}>{row.problem ? <><AlertTriangle size={13}/> Flagged</> : 'Flag issue'}</button>
+    <button className="line-control" type="button" aria-label={`Edit ${row.title}`} onClick={() => setEditing({ ...row })}>Edit</button>
+    <button className="line-control" type="button" aria-label={`Save ${row.title} to catalogue`} title="Save to catalogue or view the existing spec" onClick={() => saveToLibrary(row)}><BookmarkPlus size={14}/></button>
+  </div>;
 
   return <div className="feature-stack production-page">
-    <div className="production-heading"><div className="production-eyebrow"><span className="production-dot"/> BILL OF QUANTITIES <span className="heading-slash">/</span> {project?.reference || 'PRODUCTION'}</div><div className="production-head-actions"><Button variant="secondary" icon={ArrowDownToLine} onClick={downloadCsv}>Export BOQ</Button><Button variant="primary" icon={Plus} onClick={() => setCustomOpen(true)}>Custom line</Button></div></div>
-    <section className="production-project-strip" aria-label="Project details"><div className="project-monogram" style={{ background: project?.color || '#365846' }}>{(project?.name || 'P').slice(0, 1)}</div><div className="project-strip-main"><span className="strip-label">CURRENT PROJECT</span><strong>{project?.name || 'Select a project'}</strong><span>{project?.client || 'Studio Desk'} · {project?.location || 'Surabaya'}</span></div><div className="project-strip-date"><CalendarDays size={16}/><span><small>START</small><b>{fmtDate(project?.start || DEMO_TODAY)}</b></span></div><div className="project-strip-date"><CalendarDays size={16}/><span><small>TARGET COMPLETION</small><b>{fmtDate(project?.due || addDays(DEMO_TODAY, 90))}</b></span></div><div className="project-strip-ref">{project?.reference || 'SD-024'} <ArrowRight size={14}/></div></section>
-    <div className="metrics-row production-metrics"><div className="production-metric"><span>BOQ VALUE</span><strong>{currency(total)}</strong><small>{rows.length} specified {rows.length === 1 ? 'line' : 'lines'}</small></div><div className="production-metric"><span>IN PRODUCTION</span><strong>{String(active).padStart(2, '0')}</strong><small>of {rows.length} items</small></div><div className="production-metric"><span>LONGEST LEAD</span><strong>{maxLead}<i> days</i></strong><small>from confirmed start</small></div><div className={`production-metric ${flagged ? 'metric-alert' : ''}`}><span>NEEDS ATTENTION</span><strong>{String(flagged).padStart(2, '0')}</strong><small>{flagged ? 'Open production flags' : 'All clear for now'}</small></div></div>
-    <section className="production-catalogue"><div className="catalogue-head"><div><div className="section-kicker">THE STUDIO LIBRARY <span>·</span> {library.length} REPEATABLE SPECS</div><h2>Build from a past favourite.</h2><p>Choose a piece to bring its specification, cost and lead time into your BOQ.</p></div><button className="library-note" onClick={() => setCategory('All pieces')}><span>Curated for</span><b>{project?.location || 'Surabaya'}</b><ArrowRight size={15}/></button></div>
-      <div className="catalogue-controls"><label className="production-search"><Search size={17}/><input aria-label="Search catalogue by code, item, material or supplier" placeholder="Search code, e.g. 001 CH…" value={query} onChange={(e) => setQuery(e.target.value)}/>{query && <button onClick={() => setQuery('')} aria-label="Clear search"><X size={15}/></button>}</label><div className="catalogue-tabs" role="tablist" aria-label="Filter pieces">{cats.map((c) => <button key={c} role="tab" aria-selected={category === c} className={category === c ? 'active' : ''} onClick={() => setCategory(c)}>{c}</button>)}</div></div>
-      <div className="catalogue-grid">{catalogue.map((item, i) => <article className="catalogue-card" key={item.id} style={{ '--card-delay': `${i * 45}ms` }}><button className="catalogue-art-button" onClick={() => setSelected(item.id)} aria-label={`View ${item.title} details`}><ProductArt item={item}/><span className="art-view">VIEW SPEC <ArrowRight size={13}/></span></button><div className="catalogue-card-copy"><div className="card-overline"><span className="catalogue-code">{item.code || 'PAST BUILD'} · {item.category}</span><span>{item.leadDays} DAY LEAD</span></div><h3>{item.title}</h3><p>{item.material}</p><div className="catalogue-card-bottom"><strong>{currency(item.unitCost)}<small> / {item.unit}</small></strong><button className="reuse-button" aria-label={`Quick add ${item.code || item.title} to BOQ`} title="Quick add to project BOQ" onClick={() => addItem(item)}><Plus size={17}/></button></div></div></article>)}</div>
-      {!catalogue.length && <div className="catalogue-empty">No pieces match that search. Try another material or category.</div>}
-    </section>
-    <section className="production-boq"><SectionHead title="Project BOQ" subtitle="Quantities, dates and delivery status for this project." action={<span className="boq-count">{rows.length} LINES <ChevronDown size={14}/></span>}/>
-      {!rows.length ? <div className="boq-empty"><div className="boq-empty-mark">01</div><div><h3>Your production plan starts here.</h3><p>Reuse a past specification above or add a custom line. Lead time and ETA are calculated for you.</p></div><Button variant="secondary" icon={Plus} onClick={() => setCustomOpen(true)}>Add a line</Button></div> : <><div className="boq-table-wrap"><table className="data-table production-table"><thead><tr><th>SPECIFICATION</th><th>QTY</th><th>UNIT COST</th><th>START → ETA</th><th>STATUS</th><th>ISSUE</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} className={`${r.problem ? 'has-issue' : ''} ${openFocus === r.id ? 'focus-row' : ''}`}><td><div className="boq-item"><span className="boq-item-art">{library.some(x => x.id === r.catalogueId) ? <ProductArt item={library.find(x => x.id === r.catalogueId)}/> : <span>{r.title?.slice(0,1)}</span>}</span><span><b>{r.title}</b><small>{r.code && `${r.code} · `}{r.category} · {r.unit}</small></span></div></td><td>{r.quantity} <small>{r.unit}</small></td><td>{currency(Number(r.unitCost) * Number(r.quantity))}</td><td><span className="date-range">{fmtDate(r.start)} <ArrowRight size={12}/> {fmtDate(r.end)}</span><small className="lead-note"><Clock3 size={11}/> {r.leadDays} day lead</small></td><td><label className="status-select-wrap"><select aria-label={`Status for ${r.title}`} value={r.status} onChange={(e) => updateLine(r.id, { status: e.target.value })}><option value="planned">Planned</option><option value="in-progress">In progress</option><option value="done">Done</option></select><Badge tone={r.status === 'done' ? 'green' : r.status === 'in-progress' ? 'blue' : 'neutral'}>{r.status === 'in-progress' ? 'In progress' : r.status === 'done' ? 'Done' : 'Planned'}</Badge><ChevronDown size={12}/></label></td><td>{r.problem ? <button className="issue-pill" onClick={() => {setIssueFor(r);setIssueText(r.problem)}} title={r.problem}><AlertTriangle size={13}/> Flagged</button> : <button className="flag-button" onClick={() => {setIssueFor(r);setIssueText('')}}><Plus size={13}/> Flag</button>}</td><td><button className="line-edit" aria-label={`Edit ${r.title}`} onClick={() => setEditing({ ...r })}>Edit</button><button className="save-library" aria-label={`Save ${r.title} to catalogue`} title="Save as reusable past build" onClick={() => saveToLibrary(r)}><BookmarkPlus size={14}/></button></td></tr>)}</tbody><tfoot><tr><td colSpan="2">TOTAL SPECIFIED VALUE</td><td colSpan="5">{currency(total)}</td></tr></tfoot></table></div><div className="boq-mobile-list">{rows.map((r) => <article key={r.id} className="boq-mobile-card"><div className="mobile-card-top"><b>{r.title}</b><button className="line-edit" onClick={() => setEditing({...r})}>Edit</button></div><div className="mobile-card-meta">{r.quantity} {r.unit} · {currency(Number(r.unitCost) * Number(r.quantity))} · {r.leadDays} day lead</div><div className="mobile-card-dates">{fmtDate(r.start)} <ArrowRight size={12}/> ETA {fmtDate(r.end)}</div><div className="mobile-card-actions"><label className="status-select-wrap"><select aria-label={`Status for ${r.title}`} value={r.status} onChange={(e) => updateLine(r.id,{status:e.target.value})}><option value="planned">Planned</option><option value="in-progress">In progress</option><option value="done">Done</option></select><Badge tone={r.status === 'done' ? 'green' : r.status === 'in-progress' ? 'blue' : 'neutral'}>{r.status === 'in-progress' ? 'In progress' : r.status === 'done' ? 'Done' : 'Planned'}</Badge><ChevronDown size={12}/></label><button className={r.problem ? 'issue-pill' : 'flag-button'} onClick={() => {setIssueFor(r);setIssueText(r.problem || '')}}>{r.problem ? <AlertTriangle size={13}/> : <Plus size={13}/>} {r.problem ? 'Flagged' : 'Flag issue'}</button></div>{r.problem && <p className="mobile-issue-note">{r.problem}</p>}</article>)}</div><div className="boq-total-mobile"><span>Total specified value</span><strong>{currency(total)}</strong></div></>}
-    </section>
-    {selectedItem && <Modal title={selectedItem.title} description="PAST BUILD SPECIFICATION · REUSE IN THIS PROJECT" onClose={() => setSelected(null)} wide><div className="spec-modal-grid"><ProductArt item={selectedItem} large/><div className="spec-copy"><p>{selectedItem.description}</p><dl><div><dt>Item code</dt><dd className="spec-code">{selectedItem.code || "New build"}</dd></div><div><dt>Material</dt><dd>{selectedItem.material}</dd></div><div><dt>Supplier</dt><dd>{selectedItem.supplier || "Studio workshop"}</dd></div><div><dt>Past project</dt><dd>{selectedItem.pastProject || "New build"}</dd></div><div><dt>Build history</dt><dd>{selectedItem.historyStart ? `${fmtDate(selectedItem.historyStart)} – ${fmtDate(selectedItem.historyEnd)}` : "Not yet completed"}</dd></div><div><dt>Finish</dt><dd>{selectedItem.finish}</dd></div><div><dt>Dimensions</dt><dd>{selectedItem.dimensions}</dd></div><div><dt>Production lead</dt><dd>{selectedItem.leadDays} working days</dd></div><div><dt>Unit cost</dt><dd className="spec-price">{currency(selectedItem.unitCost)} <small>/ {selectedItem.unit}</small></dd></div></dl><form onSubmit={(e) => {e.preventDefault();addItem(selectedItem,{ quantity: e.currentTarget.quantity.value, start: e.currentTarget.start.value });}} className="spec-add-form"><Field label="Quantity"><input name="quantity" type="number" min="1" defaultValue="1" required/></Field><Field label="Production start"><input name="start" type="date" defaultValue={DEMO_TODAY} required/></Field><Button variant="primary" icon={Plus} type="submit">Add spec to BOQ</Button></form></div></div></Modal>}
-    {customOpen && <Modal title="Add a custom line" description="SPECIFY SOMETHING MADE JUST FOR THIS PROJECT" onClose={() => setCustomOpen(false)}><form className="production-modal-form" onSubmit={saveCustom}><Field label="Item name" required><input autoFocus value={custom.title} onChange={(e)=>setCustom({...custom,title:e.target.value})} placeholder="e.g. Entry console" required/></Field><div className="form-grid"><Field label="Category"><input value={custom.category} onChange={(e)=>setCustom({...custom,category:e.target.value})}/></Field><Field label="Unit"><input value={custom.unit} onChange={(e)=>setCustom({...custom,unit:e.target.value})}/></Field><Field label="Unit cost (IDR)"><input type="number" min="0" value={custom.unitCost} onChange={(e)=>setCustom({...custom,unitCost:e.target.value})}/></Field><Field label="Quantity"><input type="number" min="1" value={custom.quantity} onChange={(e)=>setCustom({...custom,quantity:e.target.value})}/></Field><Field label="Lead time (days)"><input type="number" min="0" value={custom.leadDays} onChange={(e)=>setCustom({...custom,leadDays:e.target.value})}/></Field><Field label="Dimensions"><input placeholder="W × D × H" value={custom.dimensions} onChange={(e)=>setCustom({...custom,dimensions:e.target.value})}/></Field><Field label="Materials"><input placeholder="Timber, fabric…" value={custom.material} onChange={(e)=>setCustom({...custom,material:e.target.value})}/></Field><Field label="Supplier"><input placeholder="Workshop / maker" value={custom.supplier} onChange={(e)=>setCustom({...custom,supplier:e.target.value})}/></Field><Field label="Start date"><input type="date" value={custom.start} onChange={(e)=>setCustom({...custom,start:e.target.value})}/></Field></div><div className="production-modal-actions"><Button variant="secondary" type="button" onClick={()=>setCustomOpen(false)}>Cancel</Button><Button variant="primary" icon={Plus} type="submit">Add to BOQ</Button></div></form></Modal>}
-    {editing && <Modal title="Edit production line" description={editing.title.toUpperCase()} onClose={()=>setEditing(null)}><form className="production-modal-form" onSubmit={saveEdit}><div className="form-grid"><Field label="Quantity"><input type="number" min="1" value={editing.quantity} onChange={(e)=>setEditing({...editing,quantity:e.target.value})}/></Field><Field label="Unit cost (IDR)"><input type="number" min="0" value={editing.unitCost} onChange={(e)=>setEditing({...editing,unitCost:e.target.value})}/></Field><Field label="Lead time (days)"><input type="number" min="0" value={editing.leadDays} onChange={(e)=>setEditing({...editing,leadDays:e.target.value})}/></Field><Field label="Production start"><input type="date" value={editing.start || DEMO_TODAY} onChange={(e)=>setEditing({...editing,start:e.target.value})}/></Field></div><div className="eta-preview"><Clock3 size={15}/> Estimated ready <strong>{fmtDate(addDays(editing.start || DEMO_TODAY,Number(editing.leadDays)||0))}</strong><span> · {editing.leadDays} days after start</span></div><div className="production-modal-actions"><Button variant="secondary" type="button" onClick={()=>setEditing(null)}>Cancel</Button><Button variant="primary" type="submit">Save changes</Button></div></form></Modal>}
-    {issueFor && <Modal title={issueFor.problem ? 'Update production flag' : 'Flag a production issue'} description={issueFor.title.toUpperCase()} onClose={()=>setIssueFor(null)}><form className="production-modal-form" onSubmit={issueSubmit}><p className="issue-modal-copy">Keep the project team in the loop. This flag is visible beside the BOQ line.</p><Field label="What needs attention?" required><textarea autoFocus rows="4" value={issueText} onChange={(e)=>setIssueText(e.target.value)} placeholder="e.g. Finish sample awaiting client approval" required/></Field><div className="production-modal-actions">{issueFor.problem && <Button variant="ghost" type="button" onClick={()=>{updateLine(issueFor.id,{problem:''});setIssueFor(null);notify?.('Issue cleared')}}>Clear flag</Button>}<Button variant="secondary" type="button" onClick={()=>setIssueFor(null)}>Cancel</Button><Button variant="primary" type="submit">Save flag</Button></div><button className="request-link" type="button" onClick={()=>{setIssueFor(null);go?.('project',{tab:'requests'})}}>Need a formal request? <ArrowRight size={14}/></button></form></Modal>}
+    <div className="production-nav"><Tabs items={[{ id: 'library', label: 'Past builds' }, { id: 'boq', label: 'Bill of quantities', count: rows.length }]} active={view} onChange={tab => go('production', tab === 'boq' ? { tab } : {})} label="Production sections"/>{requestLink}</div>
+    {view === 'library' ? <section className="production-catalogue">
+      <SectionHead title="Past builds" subtitle={`${library.length} specifications to reuse`}/>
+      <div className="catalogue-controls">
+        <label className="production-search"><Search size={17} aria-hidden="true"/><input aria-label="Search catalogue by code, item, material or supplier" placeholder="Search a code, e.g. 001 CH" value={query} onChange={e => setQuery(e.target.value)}/>{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={15}/></button>}</label>
+        <div className="catalogue-filters" role="group" aria-label="Filter by category">{cats.map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>)}</div>
+      </div>
+      {catalogue.length ? <div className="catalogue-grid">{catalogue.map(item => <article className="catalogue-card" key={item.id}>
+        <button type="button" className="catalogue-art-button" onClick={() => setSelected(item.id)} aria-label={`View ${item.title} details`}>
+          <ProductArt item={item}/><span className="art-view">View spec <ArrowRight size={13}/></span>{item.image && <span className="reference-label">{item.imageCredit ? 'Reference photo' : 'Local photo'}</span>}
+        </button>
+        <div className="catalogue-card-copy"><div className="card-meta"><span>{item.code} · {item.category}</span><span>{item.leadDays} day lead</span></div><h3>{item.title}</h3><p>{item.material}</p>
+          <div className="catalogue-card-bottom"><strong>{currency(item.unitCost)} <small>/ {item.unit}</small></strong><Button size="icon" icon={Plus} aria-label={`Quick add ${item.code || item.title} to BOQ`} title="Quick add to BOQ" onClick={() => addItem(item, { quantity: 1, start: DEMO_TODAY })}/></div>
+        </div>
+      </article>)}</div> : <Empty title="No matching builds" description="Try a different code, material or category."/>}
+    </section> : <section className="production-boq">
+      <SectionHead title="Bill of quantities" subtitle={`${rows.length} ${rows.length === 1 ? 'line' : 'lines'} · ${currency(total)} total`} action={<><Button icon={ArrowDownToLine} onClick={downloadCsv} disabled={!rows.length}>Export BOQ</Button><Button variant="primary" icon={Plus} onClick={openCustom}>Add line</Button></>}/>
+      {rows.length ? <>
+        <div className="boq-table-wrap"><table className="data-table production-table">
+          <thead><tr><th>Specification</th><th>Qty</th><th>Line total</th><th>Start → Finish</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{rows.map(row => <tr className={cx(focus.id === row.id && 'boq-row-focus', row.problem && 'has-issue')} key={row.id}>
+            <td><div className="boq-item"><span className="boq-item-art"><ProductArt item={lineArt(row)}/></span><span><b>{row.title}</b><small>{[row.code, row.category, row.owner].filter(Boolean).join(' · ')}</small></span></div></td>
+            <td>{row.quantity} {row.unit}</td><td><b>{currency(lineTotal(row))}</b><small className="boq-note">{currency(row.unitCost)} / {row.unit}</small></td>
+            <td><span className="boq-dates">{fmtDate(row.start)} <ArrowRight size={12} aria-hidden="true"/> {fmtDate(row.end)}</span><small className="boq-note">{row.leadDays} day lead</small></td><td>{statusSelect(row)}</td><td>{controls(row)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <div className="boq-mobile-list">{rows.map(row => <article className={cx('boq-mobile-card', focus.id === row.id && 'boq-row-focus')} key={row.id}>
+          <div className="mobile-card-top"><h3>{row.title}</h3>{statusSelect(row)}</div>
+          <p>{row.quantity} {row.unit} · {currency(lineTotal(row))}{row.owner && ` · ${row.owner}`}</p><p className="boq-dates">{fmtDate(row.start)} <ArrowRight size={12}/> {fmtDate(row.end)} · {row.leadDays} day lead</p>
+          {row.problem && <p className="mobile-issue-note">{row.problem}</p>}{controls(row)}
+        </article>)}</div>
+      </> : <Empty title="No BOQ lines yet" description="Add a custom line or copy a specification from Past builds." action={<Button onClick={() => go('production')}>Browse past builds</Button>}/>}
+    </section>}
+
+    {selectedItem && <Modal title={selectedItem.title} description="Past-build specification" onClose={() => setSelected(null)} wide>
+      <div className="spec-modal-grid"><div><ProductArt item={selectedItem} large/>{selectedItem.imageCredit && <p className="spec-photo-credit">Reference: {selectedItem.imageCredit}. Not a photograph of this build.</p>}</div>
+        <div className="spec-copy"><p>{selectedItem.description}</p><dl>{[
+          ['Item code', selectedItem.code], ['Materials', selectedItem.material], ['Supplier', selectedItem.supplier], ['Past project', selectedItem.pastProject],
+          ['Build dates', selectedItem.historyStart && `${fmtDate(selectedItem.historyStart)} – ${fmtDate(selectedItem.historyEnd, { year: true })}`], ['Finish', selectedItem.finish],
+          ['Dimensions', selectedItem.dimensions], ['Lead time', `${selectedItem.leadDays} days`], ['Unit cost', `${currency(selectedItem.unitCost)} / ${selectedItem.unit}`],
+        ].map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text || 'Not specified'}</dd></div>)}</dl>
+          <form className="spec-add-form" onSubmit={e => { e.preventDefault(); const fields = new FormData(e.currentTarget); addItem(selectedItem, { quantity: fields.get('quantity'), start: fields.get('start') }); }}>
+            <Field label="Quantity"><input name="quantity" type="number" min="0.01" step="any" defaultValue="1" required/></Field><Field label="Production start"><input name="start" type="date" defaultValue={DEMO_TODAY} required/></Field><Button variant="primary" icon={Plus} type="submit">Add spec to BOQ</Button>
+          </form>
+        </div>
+      </div>
+    </Modal>}
+    {customOpen && <Modal title="Add a custom line" onClose={() => setCustomOpen(false)}>
+      <form className="production-modal-form" onSubmit={e => { e.preventDefault(); if (custom.title.trim()) addItem({ ...custom, title: custom.title.trim() }, custom); }}>
+        <Field label="Item name" required><input autoFocus required maxLength={105} value={custom.title} onChange={e => setCustom({ ...custom, title: e.target.value })} placeholder="e.g. Entry console"/></Field>
+        <div className="form-grid"><Field label="Category"><input required value={custom.category} onChange={e => setCustom({ ...custom, category: e.target.value })}/></Field><Field label="Unit"><input required value={custom.unit} onChange={e => setCustom({ ...custom, unit: e.target.value })}/></Field></div>
+        <LineDetails item={custom} onChange={setCustom}/>
+        <Field label="Reference photo (optional)" hint="JPEG, PNG or WebP up to 5 MB. A small copy is saved in this browser."><input type="file" accept={imageTypes.join(',')} disabled={photoPending} onChange={e => pickPhoto(e.target.files?.[0])}/></Field>
+        {photoError && <p className="text-red small" role="status">{photoError}</p>}
+        {custom.image && <div className="custom-photo-preview"><img src={custom.image} alt="Local build photo preview"/><Button size="sm" onClick={() => setCustom({ ...custom, image: '' })}>Remove photo</Button></div>}
+        <div className="form-actions"><Button onClick={() => setCustomOpen(false)}>Cancel</Button><Button variant="primary" icon={Plus} type="submit" disabled={photoPending}>Add to BOQ</Button></div>
+      </form>
+    </Modal>}
+    {editing && <Modal title="Edit production line" description={editing.title} onClose={() => setEditing(null)}>
+      <form className="production-modal-form" onSubmit={e => { e.preventDefault(); updateLine(editing, { ...editing, quantity: Number(editing.quantity), unitCost: Number(editing.unitCost), leadDays: Number(editing.leadDays), end: addDays(editing.start, editing.leadDays) }, 'Production line updated'); setEditing(null); }}>
+        <LineDetails item={editing} onChange={setEditing}/><p className="eta-preview">Estimated finish <strong>{fmtDate(addDays(editing.start, editing.leadDays), { year: true })}</strong></p>
+        <div className="form-actions"><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" type="submit">Save changes</Button></div>
+      </form>
+    </Modal>}
+    {issueFor && <Modal title={issueFor.problem ? 'Update production flag' : 'Flag a production issue'} description={issueFor.title} onClose={() => setIssueFor(null)}>
+      <form className="production-modal-form" onSubmit={e => { e.preventDefault(); if (issueText.trim()) { updateLine(issueFor, { problem: issueText.trim() }, 'Production issue flagged'); setIssueFor(null); } }}>
+        <Field label="What needs attention?" required><textarea autoFocus rows="4" maxLength={400} value={issueText} onChange={e => setIssueText(e.target.value)} placeholder="e.g. Finish sample awaiting confirmation" required/></Field>
+        <div className="form-actions">{issueFor.problem && <Button variant="ghost" onClick={() => { updateLine(issueFor, { problem: '' }, 'Production flag cleared'); setIssueFor(null); }}>Clear flag</Button>}<Button onClick={() => setIssueFor(null)}>Cancel</Button><Button variant="primary" type="submit">Save flag</Button></div>
+      </form>
+    </Modal>}
   </div>;
 }
