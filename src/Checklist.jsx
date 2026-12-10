@@ -23,14 +23,14 @@ const sections = [
     { item: 'Past-build catalogue', detail: 'Search by code, material or supplier. Save a new build and optional local photo to reuse on another project.', links: [['Production → Past builds', '#production']] },
     { item: 'Photo, cost and lead time', detail: 'Open a photo to see the saved cost, lead time, dimensions, materials, supplier and build history. The bundled photos are labelled references.', links: [['Production → Open 001 CH', '#production?item=chair-001']] },
     { item: 'Start and finish dates', detail: 'Set the production start and lead time. The estimated finish updates on the line and the calendar.', links: [['Production → Bill of quantities', '#production?tab=boq'], ['Calendar', '#calendar']] },
-    { item: 'Problem flags', detail: 'Flag a BOQ line to bring the issue into Needs attention and the relevant inboxes. Resolve the flag on the line.', links: [['Production → Bill of quantities', '#production?tab=boq']] },
+    { item: 'Problem flags', detail: 'Flag a BOQ line to show a pop-up and add the issue to Needs attention. Resolve the flag on the line.', links: [['Production → Bill of quantities', '#production?tab=boq']] },
     { item: 'Pick a photo and fill the BOQ from the past build', detail: 'Search 001 CH or 001-CH. Open the chair and select Add spec to BOQ. The saved spec, cost and lead time carry over.', links: [['Production → Open 001 CH', '#production?item=chair-001']] },
   ] },
   { title: 'Shared records and notifications', summary: 'What the browser demo simulates', rows: [
     { item: 'Shared database / save information once', detail: 'Change a record in a team workspace and the calendar and alerts use the same saved record. This is browser storage, not a database shared between users.', status: 'simulation', links: [['Shared calendar', '#calendar']] },
-    { item: 'Automatic notifications: approvals, due dates, invoices and issues', detail: 'Open the bell for report approvals, approaching or overdue dates, payments, delivery confirmations and production issues. Notices are calculated in-app, not sent externally.', status: 'simulation', links: [['Open notifications', 'inbox']] },
-    { item: 'One-click staff updates and overdue escalation', detail: 'Mark an open task done to record a lead update. Overdue notices show in the lead and PM inboxes. This runs on the fixed demo date, not a background schedule.', status: 'simulation', links: [['Overview → Open tasks', '#overview'], ['Open project manager inbox', 'inbox', 'Project manager']] },
-    { item: 'Studio lead, project manager and team recipients', detail: 'Switch the recipient in the bell to see what the lead, PM, teams or individual staff would receive. It is a preview, not separate accounts or access control.', status: 'simulation', links: [['Open project manager inbox', 'inbox', 'Project manager']] },
+    { item: 'Automatic notifications: approvals, due dates, invoices and issues', detail: 'Submitting a report or flagging an issue shows a pop-up. The bell previews a reminder from the current project. Nothing is sent outside the demo.', status: 'simulation', links: [['Preview a pop-up', 'popup']] },
+    { item: 'One-click staff updates and overdue escalation', detail: 'Mark an open task done to see the update pop up. The overdue preview uses the fixed demo date, not a background schedule.', status: 'simulation', links: [['Overview → Open tasks', '#overview']] },
+    { item: 'Studio lead, project manager and team recipients', detail: 'The pop-up can show who would be notified. There are no separate inboxes or actual message delivery.', status: 'simulation', links: [['Preview recipients', 'popup']] },
     { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch week or month, filter teams and open the original record. Export .ics to import into Google Calendar or another calendar; there is no live sync.', links: [['Studio calendar → Export .ics', '#calendar']] },
     { item: 'Real accounts and role-based access for the full team', detail: 'Office/owner and the three divisions are represented by demo personas. Separate accounts, permissions, cross-device sync and external push delivery are not implemented.', status: 'planned', links: [] },
   ] },
@@ -43,15 +43,15 @@ const sections = [
 
 const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', preview: 'Phase 3 preview', planned: 'Not in this demo' };
 
-export default function Checklist({ onNotifications }) {
+export default function Checklist({ onPreviewNotification }) {
   return <div className="coverage">
     <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. The workspaces and recipients use sample names. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }, i) => <section className="coverage-section" key={title} aria-labelledby={`coverage-${i}`}>
       <header><h2 id={`coverage-${i}`}>{title}</h2><p>{summary}</p></header>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
         <div className="coverage-copy"><h3>{item}</h3><p>{detail}</p></div>
-        <div className="coverage-links">{links.map(([text, href, inbox]) => href === 'inbox'
-          ? <button type="button" key={text} className="text-button" onClick={() => onNotifications(inbox)}>{text}<ArrowRight size={13} aria-hidden="true"/></button>
+        <div className="coverage-links">{links.map(([text, href]) => href === 'popup'
+          ? <button type="button" key={text} className="text-button" onClick={onPreviewNotification}>{text}<ArrowRight size={13} aria-hidden="true"/></button>
           : <a key={text} href={href}>{text}<ArrowRight size={13} aria-hidden="true"/></a>)}</div>
         <span className={`coverage-status coverage-${status}`}>{status === 'ready' && <Check size={13} aria-hidden="true"/>}{statusLabels[status]}</span>
       </li>)}</ul>

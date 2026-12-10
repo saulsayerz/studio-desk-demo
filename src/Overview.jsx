@@ -9,7 +9,7 @@ const teamLinks = [
   { id: 'production', caption: 'Builds and quantities' },
 ];
 
-export default function Overview({ state, project, go, onOpen, onDone, onNotifications }) {
+export default function Overview({ state, project, go, onOpen, onDone, onPreviewNotification }) {
   const tasks = state.tasks.filter(t => t.projectId === project.id && t.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
   const alerts = getAlerts(state, project.id);
   const events = calendarEvents(state, project.id);
@@ -43,7 +43,7 @@ export default function Overview({ state, project, go, onOpen, onDone, onNotific
             <ChevronRight size={15} className="row-chevron" aria-hidden="true"/>
           </button>
         </li>)}</ul> : <p className="context-empty">Nothing needs your attention right now.</p>}
-        <button className="text-button context-link" onClick={onNotifications}>All notifications <ArrowRight size={14}/></button>
+        <button className="text-button context-link" onClick={onPreviewNotification}>Preview notification <ArrowRight size={14}/></button>
       </section>
       {activity.length > 0 && <section aria-labelledby="recent-heading">
         <div className="desk-section-head"><h2 id="recent-heading">Recent activity</h2></div>

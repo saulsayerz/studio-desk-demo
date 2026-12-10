@@ -8,7 +8,7 @@ const divisionLabel = { design: 'Design', project: 'Project', production: 'Produ
 const statusTone = { draft: 'neutral', active: 'blue', complete: 'blue', scheduled: 'blue', done: 'blue', pending: 'amber', paid: 'blue', open: 'amber', answered: 'blue', confirmed: 'blue', delivered: 'blue', published: 'blue' };
 const blank = { title: '', reference: '', start: DEMO_TODAY, end: addDays(DEMO_TODAY, 30), note: '' };
 
-export default function Project({ state, project, update, notify, go, focus, selectProject }) {
+export default function Project({ state, project, update, go, focus, selectProject }) {
   const [tab, setTab] = useState(['overview', 'sites', 'vendors', 'contracts', 'reports', 'payments', 'requests'].includes(focus?.tab) ? focus.tab : 'overview');
   const [modal, setModal] = useState('');
   const [editing, setEditing] = useState(null);
@@ -55,7 +55,6 @@ export default function Project({ state, project, update, notify, go, focus, sel
     const number = `${requestForm.type}-${String(Date.now()).slice(-5)}`;
     const itemId = uid('request');
     update((draft) => { draft.requests.unshift({ id: itemId, number, projectId: project.id, type: requestForm.type, from: 'project', requestedBy: state.viewer, to: requestForm.to, assignee: requestForm.assignee, title, detail, due: requestForm.due || '', status: 'open', reply: '', date: DEMO_TODAY }); }, { title: `${requestForm.type} routed to ${divisionLabel[requestForm.to]}`, body: `${title}${requestForm.assignee ? ` · for ${requestForm.assignee}` : ''}`, division: requestForm.to, recipient: requestForm.assignee, kind: 'request', itemId, tab: 'requests' });
-    notify?.(`${number} sent to ${divisionLabel[requestForm.to]}${requestForm.assignee ? ` · ${requestForm.assignee}` : ''}`);
     setRequestForm({ type: 'RFI', to: 'design', assignee: '', title: '', detail: '', due: '' }); setModal('');
   };
   const answerRequest = (item, decision) => {
@@ -70,7 +69,7 @@ export default function Project({ state, project, update, notify, go, focus, sel
     { title: 'Weekly report draft created', body: 'Drafted from the project records.', division: 'project', kind: 'report', itemId: id, tab: 'reports' });
     setTab('reports');
   };
-  const publishReport = item => update(draft => { Object.assign(draft.reports.find(x => x.id === item.id), { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer }); }, { title: 'Weekly report submitted', body: item.title, division: 'project', kind: 'report', itemId: item.id, tab: 'reports' });
+  const publishReport = item => update(draft => { Object.assign(draft.reports.find(x => x.id === item.id), { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer }); }, { title: 'Weekly report submitted', body: item.title, division: 'project', kind: 'report', itemId: item.id, tab: 'reports', label: 'Approval needed', recipients: REVIEWERS });
   const approveReport = (item) => update((draft) => { const report = draft.reports.find((x) => x.id === item.id); report.reviewStatus = 'approved'; report.reviewedBy = state.viewer; }, { title: 'Weekly report approved', body: item.title, division: 'project', kind: 'report', itemId: item.id, tab: 'reports' });
   const saveReport = (e) => { e.preventDefault(); update((draft) => { const report = draft.reports.find((x) => x.id === editing.id); report.title = reportDraft.title; report.summary = reportDraft.summary; report.progress = Number(reportDraft.progress); }, { title: 'Weekly report draft updated', body: reportDraft.title, division: 'project' }); setModal(''); };
   const [reportDraft, setReportDraft] = useState({ title: '', summary: '', progress: 0 });

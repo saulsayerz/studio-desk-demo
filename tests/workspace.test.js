@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initialState } from '../src/data.js';
-import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, designMilestones, eventsOn, getAlerts, getNotifications, layoutWeekRanges, makeUpdate, paymentDue, paymentWaitsForDelivery, seenInInbox, vendorConflicts, weekStart } from '../src/model.js';
+import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, designMilestones, eventsOn, getAlerts, layoutWeekRanges, makeUpdate, notificationRecipients, paymentDue, paymentWaitsForDelivery, vendorConflicts, weekStart } from '../src/model.js';
 
 test('calendar aligns to Monday and preserves dates across months and years', () => {
   assert.equal(weekStart(DEMO_TODAY), '2026-12-14');
@@ -62,7 +62,7 @@ test('marking a task done, delivery confirmed, or invoice paid clears its remind
   assert.ok(ids.every(id => !getAlerts(s, 'laras').some(a => a.itemId === id)));
 });
 
-test('a staff update records a lead inbox entry without mutating the previous state', () => {
+test('a staff update records an activity entry without mutating the previous state', () => {
   const source = initialState();
   const next = makeUpdate(source, d => { d.tasks[0].status = 'done'; }, { title: 'Task completed', division: 'Production', itemId: source.tasks[0].id }, 'laras');
   assert.equal(source.tasks[0].status, 'in-progress');
@@ -105,37 +105,29 @@ test('a delivery-linked instalment starts reminding only after confirmation', ()
   assert.ok(getAlerts(s).some(n => n.itemId === invoice.id));
 });
 
-test('overdue Design work is escalated into the simulated lead and project manager inboxes', () => {
+test('the overdue pop-up labels the owner and both escalation recipients', () => {
   const s = initialState();
-  assert.ok(getNotifications(s, 'Studio lead').some(n => n.itemId === 't-concept' && n.escalated));
-  assert.ok(getNotifications(s, 'Project manager').some(n => n.itemId === 't-concept' && n.escalated));
+  const notice = getAlerts(s).find(n => n.itemId === 't-concept');
+  assert.ok(notice.escalated);
+  assert.deepEqual(notificationRecipients(notice), ['Maya', 'Studio lead', 'Project manager']);
 });
 
-test('approval notices go to both reviewers and clear on approval without sharing their read state', () => {
+test('approval notices label both reviewers and clear on approval', () => {
   const s = initialState();
   Object.assign(s.reports[1], { status: 'published', reviewStatus: 'pending' });
   const id = `approval-${s.reports[1].id}`;
-  assert.ok(getNotifications(s, 'Studio lead').some(n => n.id === id));
-  assert.ok(getNotifications(s, 'Project manager').some(n => n.id === id));
-  assert.ok(!getNotifications(s, 'Dimas').some(n => n.id === id));
-  s.seen.push(id);
-  assert.ok(seenInInbox(s, 'Studio lead').includes(id));
-  assert.ok(!seenInInbox(s, 'Project manager').includes(id));
+  assert.deepEqual(notificationRecipients(getAlerts(s).find(n => n.id === id)), ['Studio lead', 'Project manager']);
   s.reports[1].reviewStatus = 'approved';
-  assert.ok(!getNotifications(s, 'Project manager').some(n => n.id === id));
+  assert.ok(!getAlerts(s).some(n => n.id === id));
 });
 
-test('a named RFC and its reply route to the right inbox even with lead updates off', () => {
+test('a named RFC and its reply label the intended recipients in the pop-up', () => {
   const s = initialState();
-  s.preferences.updates = false;
   const record = { id: 'req-testing', projectId: 'laras', type: 'RFC', from: 'project', to: 'design', status: 'open', requestedBy: 'Dimas', assignee: 'Maya' };
   const sent = makeUpdate(s, d => d.requests.unshift(record), { title: 'RFC routed to Design', division: 'design', kind: 'request', itemId: record.id }, record.projectId);
-  assert.ok(getNotifications(sent, 'Maya').some(n => n.itemId === record.id));
-  assert.ok(getNotifications(sent, 'design').some(n => n.itemId === record.id));
-  assert.ok(!getNotifications(sent, 'Nico').some(n => n.itemId === record.id));
-  assert.ok(!getNotifications(sent, 'Studio lead').some(n => n.itemId === record.id));
+  assert.deepEqual(notificationRecipients(sent.activity[0]), ['Maya', 'Studio lead']);
   const answered = makeUpdate(sent, d => { d.requests[0].status = 'answered'; }, { title: 'RFC answered', division: 'project', kind: 'request', itemId: record.id }, record.projectId);
-  assert.ok(getNotifications(answered, 'Dimas').some(n => n.title === 'RFC answered'));
+  assert.deepEqual(notificationRecipients(answered.activity[0]), ['Dimas', 'Studio lead']);
 });
 
 test('ICS exports all-day intervals with escaped content and exclusive end dates', () => {

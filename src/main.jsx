@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, Menu, PenTool, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
 import './desk.css';
@@ -9,9 +9,9 @@ import TeamRequests, { TeamRequestLink } from './TeamRequests.jsx';
 import Design from './features/Design.jsx';
 import Project from './features/Project.jsx';
 import Production from './features/Production.jsx';
-import { Avatar, Badge, Button, Empty, Field, Modal, Panel, SectionHead, Tabs, cx } from './ui.jsx';
+import { Avatar, Badge, Button, Field, Modal, Panel, SectionHead, cx } from './ui.jsx';
 import { initialState } from './data.js';
-import { DEMO_TODAY, DIVISIONS, PEOPLE, REVIEWERS, calendarEvents, fmtDate, getAlerts, getNotifications, makeUpdate, recipientLabel, seenInInbox, statusLabels, uid } from './model.js';
+import { DEMO_TODAY, DIVISIONS, PEOPLE, REVIEWERS, calendarEvents, fmtDate, getAlerts, makeUpdate, notificationRecipients, recipientLabel, statusLabels, uid } from './model.js';
 
 const STORAGE = 'studio-desk-demo-v1';
 const nav = [
@@ -65,26 +65,20 @@ function NewTask({ project, onSave, onClose, division, owner, remindBefore }) {
   </Modal>;
 }
 
-function Notifications({ initialInbox, state, onClose, onOpen, onMark, onSettings }) {
-  const [inbox, setInbox] = useState(initialInbox || state.viewer);
-  const [filter, setFilter] = useState('unread');
-  const notices = getNotifications(state, inbox);
-  const seen = seenInInbox(state, inbox);
-  const unread = notices.filter(n => !seen.includes(n.id));
-  const shown = filter === 'unread' ? unread : notices;
-  return <Modal className="notifications-drawer" title="Notifications" description="Switch inboxes to see who would receive each notice. Nothing is sent outside this demo." onClose={onClose}>
-    <Field label="Inbox for"><select value={inbox} onChange={e => setInbox(e.target.value)}>
-      <optgroup label="Leadership">{REVIEWERS.map(name => <option key={name} value={name}>{recipientLabel(name)}</option>)}</optgroup>
-      <optgroup label="Teams">{Object.entries(DIVISIONS).map(([id, team]) => <option key={id} value={id}>{team.name} team</option>)}</optgroup>
-      <optgroup label="Team members">{PEOPLE.map(name => <option key={name} value={name}>{recipientLabel(name)}</option>)}</optgroup>
-    </select></Field>
-    <div className="notification-toolbar"><Tabs items={[{ id: 'unread', label: 'Unread', count: unread.length }, { id: 'all', label: 'All' }]} active={filter} onChange={setFilter} label="Inbox filter"/><Button variant="ghost" size="sm" disabled={!unread.length} onClick={() => onMark(inbox, unread.map(n => n.id))}>Mark all as read</Button></div>
-    {shown.length ? <div className="notification-list">{shown.map(n => <button className={cx('notice-row', !seen.includes(n.id) && 'notice-unread')} type="button" key={n.id} onClick={() => { onMark(inbox, [n.id]); onOpen(n); }}>
-      <span className={`attention-icon attention-${n.tone || 'blue'}`}><Bell size={15}/></span><span className="notice-main"><span className="notice-meta">{n.escalated ? 'Overdue · Escalated to leadership' : n.label || 'Team update'} <span>·</span> {state.projects.find(p => p.id === n.projectId)?.name || 'Studio'}</span><strong>{n.title}</strong>{n.body && <span className="muted">{n.body}</span>}</span><ChevronRight size={15}/>
-    </button>)}</div> : <Empty icon={Bell} title="You’re caught up" description="Updates and reminders will show up here."/>}
-    <div className="notification-settings"><Button variant="ghost" icon={Settings2} onClick={onSettings}>Reminder settings</Button></div>
-  </Modal>;
+function Popup({ notice, onDismiss }) {
+  return <div className="toast-slot" role="status" aria-atomic="true">{notice && <div className={cx('toast', notice.simulated && 'toast-notification', notice.simulated && `toast-${notice.tone || 'blue'}`)}>
+    <span className="toast-icon" aria-hidden="true">{notice.simulated ? <Bell size={17}/> : <Check size={17}/>}</span>
+    <div className="toast-copy">
+      {notice.simulated && <p className="toast-label">Simulated notification{notice.label && ` · ${notice.label}`}</p>}
+      <strong>{notice.title}</strong>
+      {notice.body && <p>{notice.body}</p>}
+      {notice.audience?.length > 0 && <p className="toast-recipient">Would notify: {notice.audience.join(', ')}</p>}
+    </div>
+    <Button variant="ghost" size="icon" icon={X} aria-label={notice.simulated ? 'Dismiss notification' : 'Dismiss message'} onClick={onDismiss}/>
+  </div>}</div>;
 }
+
+const simulatedPopup = notice => ({ ...notice, simulated: true, audience: notificationRecipients(notice) });
 
 function SearchDialog({ state, onClose, onOpen }) {
   const [query, setQuery] = useState('');
@@ -166,7 +160,6 @@ function Settings({ state, onClose, onUpdate, onReset }) {
     <div className="settings-stack">
       <Field label="Acting as" hint="A demo persona only; no real access controls."><select value={state.viewer} onChange={e => { const v = e.target.value; onUpdate(s => { s.viewer = v; }); }}>{[...REVIEWERS, ...PEOPLE].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
       <Field label="Default reminder window" hint="The demo uses 15 December 2026 as today. A record can override this window."><select value={state.preferences.remindBefore} onChange={e => { const v = Number(e.target.value); onUpdate(s => { s.preferences.remindBefore = v; }); }}>{[0, 1, 2, 3, 5, 7].map(n => <option key={n} value={n}>{n === 0 ? 'On the due date' : `${n} ${n === 1 ? 'day' : 'days'} before`}</option>)}</select></Field>
-      <label className="checkbox-label"><input type="checkbox" checked={state.preferences.updates} onChange={e => { const v = e.target.checked; onUpdate(s => { s.preferences.updates = v; }); }}/> Notify the lead about staff updates</label>
       <label className="checkbox-label"><input type="checkbox" checked={state.preferences.invoices} onChange={e => { const v = e.target.checked; onUpdate(s => { s.preferences.invoices = v; }); }}/> Show payment and invoice reminders</label>
       <div className="reset-settings"><p className="muted small">{confirm ? 'Reset your changes in this browser and restore the sample records?' : 'Restore the original example for another walkthrough.'}</p><Button variant={confirm ? 'danger' : 'secondary'} onClick={() => confirm ? onReset() : setConfirm(true)}>{confirm ? 'Confirm reset' : 'Reset demo data'}</Button></div>
     </div>
@@ -175,13 +168,24 @@ function Settings({ state, onClose, onUpdate, onReset }) {
 
 function App() {
   const [state, setState] = useState(load), [route, setRoute] = useState(readRoute);
-  const [mobile, setMobile] = useState(false), [dialog, setDialog] = useState(null), [toast, setToast] = useState('');
-  const [record, setRecord] = useState(null), [inboxStart, setInboxStart] = useState(null);
+  const [mobile, setMobile] = useState(false), [dialog, setDialog] = useState(null), [toast, setToast] = useState(null);
+  const [record, setRecord] = useState(null);
   const timer = useRef();
+  const latest = state.activity[0];
+  const lastPopup = useRef(latest?.id);
   const project = state.projects.find(x => x.id === state.selectedProject) ?? state.projects[0];
   const current = routes[route.name];
-  const notices = useMemo(() => getNotifications(state), [state]);
-  const unread = notices.filter(n => !seenInInbox(state, state.viewer).includes(n.id)).length;
+  const showPopup = useCallback(notice => {
+    clearTimeout(timer.current);
+    setToast(notice);
+    timer.current = setTimeout(() => setToast(null), notice.simulated ? 8000 : 4800);
+  }, []);
+  useEffect(() => {
+    if (latest?.id === lastPopup.current) return;
+    lastPopup.current = latest?.id;
+    // Show only actions just taken in this session, not old activity on refresh or reset.
+    if (latest?.id?.startsWith('update-')) showPopup(simulatedPopup(latest));
+  }, [latest, showPopup]);
   useEffect(() => { try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch { /* demo continues in memory */ } }, [state]);
   useEffect(() => {
     const f = () => { setRoute(readRoute()); setMobile(false); };
@@ -207,18 +211,14 @@ function App() {
     setState(s => ({ ...s, selectedProject: id }));
     go(view);
   }
-  function notify(message) {
-    if (!message) return; setToast(typeof message === 'string' ? message : message.title || 'Updated');
-    clearTimeout(timer.current); timer.current = setTimeout(() => setToast(''), 4800);
-  }
+  function notify(title) { if (title) showPopup({ title }); }
   function update(recipe, notice) {
     setState(s => makeUpdate(s, recipe, notice, project?.id));
-    if (notice) notify(typeof notice === 'string' ? notice : notice.title);
   }
-  function mark(inbox, ids) {
-    setState(s => ({ ...s, seenByInbox: { ...s.seenByInbox, [inbox]: [...new Set([...seenInInbox(s, inbox), ...ids])].slice(-500) } }));
+  function previewNotification() {
+    const notice = getAlerts(state, project.id)[0] || { title: 'No reminders due', body: `There’s nothing to follow up on for ${project.name}.` };
+    showPopup(simulatedPopup(notice));
   }
-  function openNotifications(inbox = state.viewer) { setInboxStart(inbox); setDialog('notifications'); }
   function openRecord(r) { setRecord(r); setDialog('record'); }
   function openSource(r) {
     if (r.projectId && state.projects.some(p => p.id === r.projectId)) setState(s => ({ ...s, selectedProject: r.projectId }));
@@ -249,13 +249,13 @@ function App() {
     <main className="app-main" id="main-content" tabIndex={-1} data-view={route.name}>
       <header className="topbar">
         <div className="topbar-left"><Button className="open-mobile" variant="ghost" size="icon" icon={Menu} aria-label="Open menu" onClick={() => setMobile(true)}/><span className="breadcrumbs"><span>{project.name}</span><ChevronRight size={14}/><strong>{current.label}</strong></span></div>
-        <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><div className="bell-wrap"><Button variant="ghost" size="icon" icon={Bell} aria-label={`Notifications (${unread} unread)`} onClick={() => openNotifications()}/>{unread > 0 && <span className="bell-dot" aria-hidden="true"/>}</div><Button variant="primary" icon={Plus} onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
+        <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><Button variant="ghost" size="icon" icon={Bell} aria-label="Preview notification" title="Preview notification" onClick={previewNotification}/><Button variant="primary" icon={Plus} onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
       </header>
       <div className="main-wrap">
         <div className="page-heading"><div><h1>{route.name === 'overview' ? project.name : current.title}</h1><p>{route.name === 'overview'
           ? <>{project.reference}<span> / </span>{project.location}<span> · </span>Handover {fmtDate(project.due, { year: true })}</>
           : route.name === 'checklist' ? 'Where to find each item from the diagram and voice note.' : <>{project.name}<span> · </span>{project.reference}</>}</p></div><span className="demo-label">Demo workspace</span></div>
-        {route.name === 'overview' && <Overview {...props} onOpen={openRecord} onDone={done} onNotifications={() => openNotifications()}/>}
+        {route.name === 'overview' && <Overview {...props} onOpen={openRecord} onDone={done} onPreviewNotification={previewNotification}/>}
         {route.name === 'calendar' && <Calendar key={featureKey} {...props} onOpen={openRecord}/>}
         {(route.name === 'design' || route.name === 'production') && (route.focus.tab === 'requests'
           ? <TeamRequests key={featureKey} team={route.name} {...props}/>
@@ -264,15 +264,14 @@ function App() {
             : <Production key={featureKey} {...props} requestLink={<TeamRequestLink team="production" {...props}/>}/>)}
         {route.name === 'project' && <Project key={featureKey} {...props} selectProject={selectProject}/>}
         {route.name === 'assistant' && <Assistant key={featureKey} {...props}/>}
-        {route.name === 'checklist' && <Checklist onNotifications={openNotifications}/>}
+        {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification}/>}
       </div>
     </main>
     {dialog === 'newtask' && <NewTask project={project} owner={state.viewer} division={route.name} remindBefore={state.preferences.remindBefore} onClose={() => setDialog(null)} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${state.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); setDialog(null); }} />}
     {dialog === 'search' && <SearchDialog state={state} onClose={() => setDialog(null)} onOpen={openRecord}/>}
-    {dialog === 'notifications' && <Notifications state={state} initialInbox={inboxStart} onMark={mark} onClose={() => setDialog(null)} onOpen={openRecord} onSettings={() => setDialog('settings')}/>}
     {dialog === 'record' && record && <RecordDialog record={record} state={state} onClose={() => setDialog(null)} onGo={openSource} onComplete={done}/>}
     {dialog === 'settings' && <Settings state={state} onClose={() => setDialog(null)} onUpdate={update} onReset={() => { setState(initialState()); setDialog(null); go('overview'); notify('Sample workspace restored.'); }}/>}
-    <div className="toast-slot" aria-live="polite">{toast && <div className="toast"><span><Check size={17}/></span>{toast}<Button variant="ghost" size="icon" icon={X} aria-label="Dismiss message" onClick={() => setToast('')}/></div>}</div>
+    <Popup notice={toast} onDismiss={() => { clearTimeout(timer.current); setToast(null); }}/>
   </div>;
 }
 

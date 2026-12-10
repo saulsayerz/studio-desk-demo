@@ -2,7 +2,6 @@ export const DEMO_TODAY = '2026-12-15';
 export const PEOPLE = ['Maya', 'Nico', 'Rae', 'Dimas', 'Alya', 'Nadia'];
 export const REVIEWERS = ['Studio lead', 'Project manager'];
 export const recipientLabel = name => ({ 'Studio lead': 'Studio lead · Founder', Maya: 'Maya · Design director', Dimas: 'Dimas · Site lead' }[name] || name);
-const personTeam = { Maya: 'design', Nico: 'design', Rae: 'design', Dimas: 'project', Alya: 'production', Nadia: 'design' };
 export const DIVISIONS = {
   design: { name: 'Design', tone: 'purple', color: '#785f89' },
   project: { name: 'Project', tone: 'blue', color: '#4c73a3' },
@@ -163,21 +162,14 @@ export function makeUpdate(state, recipe, notice, projectId) {
   return draft;
 }
 
-// These are filtered views of the same local records, not real accounts or access controls.
-export function getNotifications(state, inbox = state.viewer, today = DEMO_TODAY) {
-  const matches = (notice, reminder) => {
-    if (notice.recipients) return notice.recipients.includes(inbox);
-    if (notice.recipient?.toLowerCase() === inbox.toLowerCase()) return true;
-    if (inbox === REVIEWERS[0]) return reminder || state.preferences.updates !== false;
-    if (inbox === REVIEWERS[1]) return notice.division === 'project' || notice.escalated || (reminder && notice.kind === 'boq');
-    if (Object.hasOwn(DIVISIONS, inbox)) return notice.division === inbox;
-    const knownRecipient = [...PEOPLE, ...REVIEWERS].some(name => name.toLowerCase() === notice.recipient?.toLowerCase());
-    return !knownRecipient && personTeam[inbox] === notice.division;
-  };
-  return [...getAlerts(state, '', today).filter(n => matches(n, true)), ...state.activity.filter(n => matches(n, false))];
+// Recipient names are labels for the demo pop-up. Nothing is delivered to them.
+export function notificationRecipients(notice) {
+  if (notice.recipients) return notice.recipients;
+  const team = DIVISIONS[notice.division]?.name;
+  const responsible = notice.recipient || (team && `${team} team`);
+  const reviewers = notice.escalated ? REVIEWERS : notice.actor ? [REVIEWERS[0]] : [];
+  return [...new Set([responsible, ...reviewers].filter(Boolean))];
 }
-
-export const seenInInbox = (state, inbox) => state.seenByInbox?.[inbox] ?? (inbox === REVIEWERS[0] ? state.seen : []) ?? [];
 
 export function buildIcs(events) {
   const clean = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');

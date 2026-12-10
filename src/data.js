@@ -70,8 +70,6 @@ export function initialState() {
       { id: 'act-1', projectId: 'laras', division: 'project', title: 'Site measurements confirmed', body: 'Dimas marked Verify site measurements as Done.', date: '2026-12-15', label: 'Team update', tone: 'blue', kind: 'task', itemId: 't-measure', tab: 'tasks' },
       { id: 'act-2', projectId: 'laras', division: 'design', title: 'Finish confirmation requested', body: 'RFI-024 was routed from Project to Design.', date: '2026-12-14', label: 'Request', tone: 'purple', kind: 'request', itemId: 'req-024', tab: 'requests' },
     ],
-    seen: [],
-    seenByInbox: {},
-    preferences: { remindBefore: 3, updates: true, invoices: true },
+    preferences: { remindBefore: 3, invoices: true },
   };
 }
