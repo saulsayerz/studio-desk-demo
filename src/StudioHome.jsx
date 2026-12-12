@@ -25,6 +25,14 @@ function HomeMasthead({ viewer, onSettings, showWorkspaceReturn }) {
   </header>;
 }
 
+function ProjectPicker({ projects, project, onProject, className }) {
+  return <label className={`project-picker ${className}`}><span>Active project</span>
+    <select value={project.id} onChange={event => onProject(event.target.value)}>
+      {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select>
+  </label>;
+}
+
 export function TeamHome({ team, projects, project, viewer, onProject, onSettings, onTool, onPreview }) {
   const lead = viewer === STUDIO_LEAD;
   const toolFocus = lead ? { from: team } : {};
@@ -32,9 +40,7 @@ export function TeamHome({ team, projects, project, viewer, onProject, onSetting
     <HomeMasthead viewer={viewer} onSettings={onSettings} showWorkspaceReturn={lead}/>
     <div className="team-home-intro">
       <h1 id="page-title">{DIVISIONS[team].name} <span>Home</span></h1>
-      <label className="team-project-picker"><span>Active project</span><select value={project.id} onChange={e => onProject(e.target.value)}>
-        {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select></label>
+      <ProjectPicker className="team-project-picker" projects={projects} project={project} onProject={onProject}/>
     </div>
     <nav className={`team-tiles team-tiles-${team}`} aria-label={`${DIVISIONS[team].name} pages`}>
       {TEAM_SECTIONS[team].map(([id, label]) => {
@@ -62,12 +68,12 @@ export function TeamHome({ team, projects, project, viewer, onProject, onSetting
   </div>;
 }
 
-export default function StudioHome({ project, viewer, onSettings }) {
+export default function StudioHome({ projects, project, viewer, onProject, onSettings }) {
   return <div className="studio-lobby">
     <HomeMasthead viewer={viewer} onSettings={onSettings}/>
     <div className="lobby-intro">
       <h1 id="page-title">Choose a workspace</h1>
-      <p className="lobby-project"><span>Active project</span><strong>{project.name}</strong></p>
+      <ProjectPicker className="lobby-project" projects={projects} project={project} onProject={onProject}/>
     </div>
     <nav className="studio-bays" aria-label="Team workspaces">
       {Object.entries(entries).map(([id, { note, elevation }]) => {

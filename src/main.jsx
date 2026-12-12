@@ -274,7 +274,7 @@ function App() {
   function selectProject(id, name) {
     if (!state.projects.some(p => p.id === id)) return;
     setState(s => ({ ...s, selectedProject: id }));
-    go(name || route.name, !name && route.focus.tab ? { tab: route.focus.tab } : {});
+    if (name) go(name);
   }
   function notify(title) { if (title) showPopup({ title }); }
   function dismissPopup() { clearTimeout(timer.current); setToast(null); }
@@ -332,14 +332,15 @@ function App() {
   const props = { state: view, project, update, notify, go, focus: route.focus };
   const featureKey = `${state.viewer}/${project.id}/${href}`;
 
-  return <div className="app-shell">
+  return <div className={cx('app-shell', !atHome && 'app-shell-work')}>
     <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     {!atHome && <header className={cx('room-masthead', route.name === 'calendar' && 'room-masthead-wide')}><nav className="room-masthead-inner" aria-label="Return links">
       <a className="room-return" href={routeHref(back.name, back.focus)}><ArrowLeft size={17} aria-hidden="true"/><span>{backLabel}</span></a>
-      {reader && <a className="room-return room-home-link" href={routeHref(home.name, home.focus)}>{homeLabel}</a>}
+      {reader ? <a className="room-return room-home-link" href={routeHref(home.name, home.focus)}>{homeLabel}</a>
+        : <span className="room-wordmark"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/>Studio Desk</span>}
     </nav></header>}
     <main className={cx('app-main', !atHome && 'work-surface', route.name === 'calendar' && 'work-surface-wide')} id="main-content" tabIndex={-1} aria-labelledby="page-title" data-view={route.name}>
-      {atStudioHome ? <StudioHome project={project} viewer={view.viewer} onSettings={openSettings}/>
+      {atStudioHome ? <StudioHome projects={view.projects} project={project} viewer={view.viewer} onProject={selectProject} onSettings={openSettings}/>
       : atTeamHome ? <TeamHome key={locationKey} team={route.name} projects={view.projects} project={project} viewer={view.viewer}
         onProject={selectProject} onSettings={openSettings} onTool={openDialog} onPreview={previewNotification}/>
       : <>

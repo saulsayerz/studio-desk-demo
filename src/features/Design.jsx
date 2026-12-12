@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, Plus } from 'lucide-react';
-import { Button, Field, FolioHead, Modal, OptionalFields } from '../ui.jsx';
+import { ArrowRight, ChevronRight, ClipboardList, FileText, NotebookPen, Plus, ReceiptText } from 'lucide-react';
+import { Badge, Button, Empty, Field, FolioHead, Modal, OptionalFields, Sheet } from '../ui.jsx';
 import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { addDays, currency, daysBetween, DEMO_TODAY, designMilestones, fmtDate, paymentDue, statusLabels, uid } from '../model.js';
+import { addDays, currency, dateParts, daysBetween, DEMO_TODAY, designMilestones, fmtDate, paymentDue, statusLabels, uid } from '../model.js';
 import './design.css';
 
 const isoToday = DEMO_TODAY;
@@ -12,17 +12,17 @@ const blankTask = (owner = designers[0]) => ({ title: '', owner, start: isoToday
 const blankInvoice = () => ({ title: '', amount: '', due: addDays(isoToday, 14), status: 'pending', milestoneId: '' });
 const meetingDefault = 'Weekly design review';
 const pages = {
-  contracts: { title: 'Client contracts', kind: 'contract', add: 'Add contract', description: 'Agreement dates and references for this project.' },
-  tasks: { title: 'Timeline & tasks', kind: 'task', add: 'Add task', description: 'Milestones and follow-ups, with editable dates and owners.' },
-  meetings: { title: 'Meeting notes', kind: 'meeting', add: 'Add meeting notes', description: 'Client check-ins and the actions agreed in them.' },
-  invoices: { title: 'Invoice reminders', kind: 'invoice', add: 'Add invoice', description: 'Payment due dates, amounts, and milestone links.' },
+  contracts: { title: 'Client contracts', index: 'Agreements', kind: 'contract', add: 'Add contract', icon: FileText, description: 'Keep the agreement and its working dates together.' },
+  tasks: { title: 'Timeline & tasks', index: 'Design tasks', kind: 'task', add: 'Add task', icon: ClipboardList, description: 'See what’s due, who owns it and where it stands.' },
+  meetings: { title: 'Meeting notes', index: 'Meeting log', kind: 'meeting', add: 'Add meeting notes', icon: NotebookPen, description: 'Capture decisions and turn follow-ups into tasks.' },
+  invoices: { title: 'Invoice reminders', index: 'Payment schedule', kind: 'invoice', add: 'Add invoice', icon: ReceiptText, description: 'Track amounts, payment dates and linked milestones.' },
 };
 const itemFocus = (tab, id) => ({ tab, id, kind: pages[tab].kind });
 const itemHref = (tab, id) => routeHref('design', itemFocus(tab, id));
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
 const isMilestone = task => Boolean(task.milestoneKey || task.contractId);
 const statusText = status => statusLabels[status] || status || 'Not set';
-const actionCount = count => `${count} tracked ${count === 1 ? 'action' : 'actions'}`;
+const countLabel = (count, singular, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
 
 export default function Design({ state, project, update, go, focus = {} }) {
   const [tab] = teamSection('design', focus.tab);
@@ -215,7 +215,8 @@ export default function Design({ state, project, update, go, focus = {} }) {
 
   const taskRows = items => items.map(task => ({
     href: itemHref('tasks', task.id), title: task.title,
-    detail: <><TaskDates task={task}/> · {task.owner || 'Unassigned'} · {statusText(task.status)}<DueNote value={dueStatus(task)}/></>,
+    detail: <><TaskDates task={task}/> · {task.owner || 'Unassigned'}<DueNote value={dueStatus(task)}/></>,
+    status: task.status,
   }));
 
   let content;
@@ -234,31 +235,31 @@ export default function Design({ state, project, update, go, focus = {} }) {
         : <Button variant="primary" onClick={() => openContract(activeContract)}>Edit agreement dates</Button>;
     content = <>
       <FolioHead title="Design workroom" subtitle="Client agreements, milestones, and follow-ups." action={agreementAction}/>
-      <section className="design-agreement" aria-labelledby="design-agreement-title">
-        <h2 className="design-kicker" id="design-agreement-title">Current agreement</h2>
-        {activeContract ? <>
-          <a className="design-agreement-link" href={itemHref('contracts', activeContract.id)}><span>{activeContract.title}</span><ChevronRight size={18} aria-hidden="true"/></a>
-          <p className="design-meta">{activeContract.reference && <>{activeContract.reference} · </>}<DateRange start={activeContract.start} end={activeContract.end} year/></p>
-        </> : <p className="design-meta">No active agreement. Add a client contract to set the working dates.</p>}
-      </section>
-      {activeContract && <section className="design-section">
-        <h2>{stages.length ? 'Milestone timeline' : 'Suggested timeline'}</h2>
-        <p className="design-caption">{stages.length
-          ? 'Open a milestone to adjust dates, owner, or status.'
-          : 'Start with these dates and adjust them after adding the milestones.'}</p>
-        {stages.length ? <Register ordered entries={taskRows(stages)}/>
-          : suggested.length ? <Register ordered entries={suggested.map(stage => ({
-            id: stage.milestoneKey, title: stage.title, detail: <><DateRange start={stage.start} end={stage.due}/> · {stage.owner}</>,
+      <Sheet title="Current agreement" className="design-agreement">
+        {activeContract ? <div className="design-agreement-body">
+          <div>
+            <a className="design-agreement-link" href={itemHref('contracts', activeContract.id)}><span>{activeContract.title}</span><ChevronRight size={18} aria-hidden="true"/></a>
+            {activeContract.reference && <p className="design-meta">{activeContract.reference}</p>}
+          </div>
+          <dl className="design-agreement-dates"><div><dt>Starts</dt><dd><DateLabel date={activeContract.start} year/></dd></div><div><dt>Ends</dt><dd><DateLabel date={activeContract.end} year/></dd></div></dl>
+        </div> : <Empty title="No active agreement" description="Add a client contract to set the working dates." icon={FileText}/>}
+      </Sheet>
+      <div className={`design-work-plan${activeContract && upcoming.length ? ' design-work-plan-split' : ''}`}>
+        {activeContract && <Sheet title={stages.length ? 'Milestone timeline' : 'Suggested timeline'}
+          meta={countLabel(stages.length || suggested.length, 'stage')}>
+          {stages.length ? <Register ordered entries={taskRows(stages)}/>
+            : suggested.length ? <Register ordered entries={suggested.map(stage => ({
+              id: stage.milestoneKey, title: stage.title, detail: <><DateRange start={stage.start} end={stage.due}/> · {stage.owner}</>,
+            }))}/>
+            : <p className="design-sheet-note">Set a valid agreement date range to see suggested milestones.</p>}
+        </Sheet>}
+        {upcoming.length > 0 && <Sheet title="Upcoming dates">
+          <Register entries={upcoming.map(item => ({
+            href: itemHref(item.tab, item.id), title: item.title,
+            detail: <>{item.tab === 'invoices' ? 'Invoice reminder' : item.owner || 'Unassigned'} · Due <DateLabel date={item.due}/><DueNote value={dueStatus(item)}/></>,
           }))}/>
-          : <p className="design-empty">Set a valid agreement date range to see suggested milestones.</p>}
-      </section>}
-      {upcoming.length > 0 && <section className="design-section">
-        <h2>Upcoming dates</h2>
-        <Register entries={upcoming.map(item => ({
-          href: itemHref(item.tab, item.id), title: item.title,
-          detail: <>{item.tab === 'invoices' ? 'Invoice reminder' : item.owner || 'Unassigned'} · Due <DateLabel date={item.due}/><DueNote value={dueStatus(item)}/></>,
-        }))}/>
-      </section>}
+        </Sheet>}
+      </div>
     </>;
   } else if (reading) {
     let subtitle, action, details;
@@ -310,10 +311,9 @@ export default function Design({ state, project, update, go, focus = {} }) {
       </>;
     } else if (record && tab === 'meetings') {
       const followups = actionsFor(record);
-      subtitle = 'Meeting notes';
+      subtitle = <><DateLabel date={record.date} year/>{followups.length > 0 && <> · {countLabel(followups.length, 'tracked action')}</>}</>;
       action = <Button variant="primary" onClick={() => openMeeting(record)}>Edit notes</Button>;
       details = <>
-        <Facts values={[[ 'Meeting date', <DateLabel date={record.date} year/> ]]}/>
         <Prose title="Notes" text={record.notes}/>
         <section className="design-section"><h2>Tracked actions</h2>
           {followups.length ? <Register entries={taskRows(followups)}/> : <p className="design-empty">No tasks were added from these notes.</p>}
@@ -341,25 +341,24 @@ export default function Design({ state, project, update, go, focus = {} }) {
         <Prose title="Invoice note" text={record.note}/>
       </>;
     }
-    content = <article className="design-reader" aria-labelledby="page-title" id={record && `design-${record.id}`}>
+    content = <Sheet as="article" className="design-reader sheet-pad" aria-labelledby="page-title" id={record ? `design-${record.id}` : undefined}>
       <FolioHead title={record?.title || 'Record unavailable'} subtitle={subtitle} action={action}/>
       {record ? details : <p className="design-empty">This record isn’t available in the selected project.</p>}
-    </article>;
+    </Sheet>;
   } else if (page) {
     const add = { contracts: openContract, tasks: openTask, invoices: openInvoice, meetings: openMeeting }[tab];
-    const empty = {
-      contracts: 'No contracts yet. Add the client agreement and its working dates.',
-      tasks: 'No design tasks yet. Add one here or suggest a timeline from the workroom.',
-      meetings: 'No meeting notes yet. Capture a client check-in and any agreed follow-ups.',
-      invoices: 'No invoice reminders yet. Add an amount and a due date to track a payment.',
+    const [emptyTitle, emptyHelp] = {
+      contracts: ['No client contracts yet', 'Add the client agreement and its working dates.'],
+      tasks: ['No design tasks yet', 'Add a follow-up, or suggest stages from the agreement.'],
+      meetings: ['No meeting notes yet', 'Add the first client check-in or design review for this project.'],
+      invoices: ['No invoice reminders yet', 'Add an amount and a due date to track a payment.'],
     }[tab];
-    const registerRows = () => records[tab].map(item => ({
-      href: itemHref(tab, item.id), title: item.title,
+    const registerRows = items => items.map(item => ({
+      href: itemHref(tab, item.id), title: item.title, status: item.status,
       detail: tab === 'contracts'
-        ? <><DateRange start={item.start} end={item.end} year/> · {statusText(item.status)}{item.reference && <> · {item.reference}</>}</>
-        : tab === 'invoices'
-          ? <>{currency(item.amount)} · Due <DateLabel date={invoiceDue(item)} year/> · {statusText(item.status)}<DueNote value={dueStatus(item, invoiceDue(item))}/></>
-          : <><DateLabel date={item.date} year/> · {actionCount(actionsFor(item).length)}</>,
+        ? <><DateRange start={item.start} end={item.end} year/>{item.reference && <> · {item.reference}</>}</>
+        : <>Due <DateLabel date={invoiceDue(item)} year/><DueNote value={dueStatus(item, invoiceDue(item))}/></>,
+      value: tab === 'invoices' ? currency(item.amount) : undefined,
     }));
     const taskGroups = tab === 'tasks' ? [
       ['Milestones', tasks.filter(task => task.status !== 'done' && isMilestone(task))],
@@ -368,10 +367,14 @@ export default function Design({ state, project, update, go, focus = {} }) {
     ] : [];
     content = <>
       <FolioHead title={page.title} subtitle={page.description} action={<Button variant="primary" icon={Plus} onClick={() => add()}>{page.add}</Button>}/>
-      {!records[tab].length ? <p className="design-empty">{empty}</p>
-        : tab === 'tasks' ? taskGroups.map(([title, items]) => items.length > 0 && <section className="design-section" key={title}>
-          <h2>{title}</h2><Register entries={taskRows(items)}/>
-        </section>) : <Register entries={registerRows()}/>}
+      {!records[tab].length ? <Sheet title={page.index}><Empty title={emptyTitle} description={emptyHelp} icon={page.icon}/></Sheet>
+        : tab === 'meetings' ? <MeetingLog meetings={meetings} actionsFor={actionsFor}/>
+        : tab === 'tasks' ? <div className="design-task-groups">{taskGroups.map(([title, items]) => items.length > 0 && <Sheet title={title} meta={countLabel(items.length, 'task')} key={title}>
+          <Register entries={taskRows(items)}/>
+        </Sheet>)}</div>
+        : <Sheet title={page.index} meta={countLabel(records[tab].length, tab === 'contracts' ? 'agreement' : 'invoice')}>
+          <Register entries={registerRows(records[tab])}/>
+        </Sheet>}
     </>;
   }
 
@@ -495,14 +498,48 @@ function DueNote({ value }) {
   return value ? <> · <span className={value === 'Overdue' ? 'design-late' : 'design-due'}>{value}</span></> : null;
 }
 
+function MeetingLog({ meetings, actionsFor }) {
+  const months = new Map();
+  for (const note of meetings) {
+    const month = note.date.slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(note);
+  }
+  return <Sheet className="design-journal" title="Meeting log" meta={countLabel(meetings.length, 'note')}>
+    {[...months].map(([month, records]) => <div key={month}>
+      {months.size > 1 && <h3 className="design-journal-month">{dateParts(records[0].date, { month: 'long', year: 'numeric' })}</h3>}
+      <ul className="design-journal-list" role="list">{records.map(note => {
+        const actions = actionsFor(note);
+        const next = actions.find(item => item.status !== 'done' && item.due);
+        const titleId = `note-title-${note.id}`;
+        return <li key={note.id}><a className="design-journal-entry" href={itemHref('meetings', note.id)} aria-labelledby={titleId} aria-describedby={`${titleId}-date ${titleId}-meta`}>
+          <time className="design-date-stamp" dateTime={note.date} id={`${titleId}-date`} aria-label={fmtDate(note.date, { year: true })}>
+            <strong>{Number(note.date.slice(-2))}</strong><span>{dateParts(note.date, { month: 'short', year: 'numeric' })}</span>
+          </time>
+          <div className="design-journal-copy">
+            <strong id={titleId}>{note.title}</strong>
+            {note.notes && <p className="design-journal-excerpt">{note.notes}</p>}
+            <p className="design-meta design-journal-meta" id={`${titleId}-meta`}>{actions.length ? countLabel(actions.length, 'tracked action') : 'No linked tasks'}{next && <> · Next due <DateLabel date={next.due}/></>}</p>
+          </div>
+          <span className="design-journal-open" aria-hidden="true">Open note <ArrowRight size={17}/></span>
+        </a></li>;
+      })}</ul>
+    </div>)}
+  </Sheet>;
+}
+
 function Register({ entries, ordered = false }) {
   const List = ordered ? 'ol' : 'ul';
-  return <List className="design-register" role="list">{entries.map(({ href, id, title, detail }, index) => {
+  return <List className="design-register" role="list">{entries.map(({ href, id, title, detail, status, value }, index) => {
     const Row = href ? 'a' : 'div';
     return <li key={href || id}>
       <Row href={href} className="design-row">
         {ordered && <span className="design-step" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
         <span className="design-row-copy"><strong>{title}</strong><span className="design-meta">{detail}</span></span>
+        {(value || status) && <span className="design-row-trailing">
+          {value && <strong className="design-row-amount">{value}</strong>}
+          {status && <Badge tone={['active', 'in-progress', 'done', 'complete', 'paid'].includes(status) ? 'blue' : 'neutral'}>{statusText(status)}</Badge>}
+        </span>}
         {href && <ChevronRight size={17} aria-hidden="true"/>}
       </Row>
     </li>;

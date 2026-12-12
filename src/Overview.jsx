@@ -1,6 +1,6 @@
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { WeekPreview } from './Calendar.jsx';
-import { Avatar, Empty } from './ui.jsx';
+import { Avatar, Empty, Sheet } from './ui.jsx';
 import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts } from './model.js';
 
 export default function Overview({ state, project, go, onOpen, onDone, onPreviewNotification }) {
@@ -15,7 +15,7 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
   }
 
   return <div className="studio-overview">
-    <section aria-labelledby="attention-heading">
+    <Sheet className="sheet-pad" aria-labelledby="attention-heading">
         <div className="desk-section-head"><h2 id="attention-heading">Needs attention</h2><span className="plain-count">{alerts.length}</span></div>
         {priorities.length ? <ul className="desk-attention">{priorities.map(item => <li key={item.id}>
           <button className="desk-issue" type="button" onClick={() => onOpen(item)}>
@@ -25,9 +25,9 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
           </button>
         </li>)}</ul> : <p className="context-empty">Nothing needs your attention right now.</p>}
         <button className="text-button context-link" onClick={onPreviewNotification}>Preview notification <ArrowRight size={14}/></button>
-    </section>
+    </Sheet>
     <WeekPreview key={project.id} events={events} onOpen={onOpen} onCalendar={date => go('calendar', { date })}/>
-    <section aria-labelledby="open-task-heading">
+    <Sheet className="sheet-pad" aria-labelledby="open-task-heading">
       <div className="desk-section-head"><h2 id="open-task-heading">Open tasks <span className="plain-count">{tasks.length}</span></h2><button className="text-button" onClick={() => go('design', { tab: 'tasks' })}>Design tasks <ArrowRight size={14}/></button></div>
       {tasks.length ? <ul className="desk-task-list">{tasks.slice(0, 5).map(t => <li key={t.id} className="desk-task-row">
         <button type="button" className="task-check" aria-label={`Mark ${t.title} done`} title="Mark done" onClick={() => onDone(t)}><Check size={13}/></button>
@@ -35,8 +35,8 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
         <span className="desk-task-owner"><Avatar name={t.owner} size="sm"/>{t.owner}</span>
         <time className={t.due < DEMO_TODAY ? 'text-red' : ''} dateTime={t.due}>{fmtDate(t.due)}</time>
       </li>)}</ul> : <Empty title="No open tasks" description="New tasks will show up here."/>}
-    </section>
-    {activity.length > 0 && <details className="studio-activity">
+    </Sheet>
+    {activity.length > 0 && <details className="studio-activity work-sheet">
         <summary>Recent activity</summary>
         <ul className="desk-activity">{activity.map(a => <li key={a.id}><button type="button" onClick={() => onOpen(a)}><time dateTime={a.date}>{fmtDate(a.date)}</time><strong>{a.title}</strong>{a.body && <small>{a.body}</small>}</button></li>)}</ul>
     </details>}

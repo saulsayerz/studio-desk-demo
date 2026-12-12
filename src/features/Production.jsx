@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownToLine, ArrowRight, ChevronDown, Image, Plus, Search, X } from 'lucide-react';
-import { Button, Empty, Field, FolioHead, Modal, OptionalFields, cx } from '../ui.jsx';
+import { Badge, Button, Empty, Field, FolioHead, Modal, OptionalFields, Sheet, cx } from '../ui.jsx';
 import { routeHref, teamOwners } from '../access.js';
 import { DEMO_TODAY, addDays, currency, fmtDate, uid } from '../model.js';
 import { CATALOGUE } from './catalogue.js';
@@ -42,13 +42,10 @@ function Workbench({ rows, total, specCount }) {
 
   return <>
     <FolioHead title="Production workbench" subtitle="Follow fabrication, review issues and reuse specifications."/>
-    <section className="production-workbench" aria-labelledby="production-queue-title">
-      <header className="production-queue-head">
-        <h2 id="production-queue-title">Build queue</h2>
-        <p>{rows.length ? `${count(open.length, 'open line')} · ${count(rows.length - open.length, 'completed line')}` : 'No builds on the BOQ yet'}</p>
-      </header>
+    <Sheet className="production-workbench" title="Build queue"
+      meta={rows.length ? `${count(open.length, 'open line')} · ${count(rows.length - open.length, 'completed line')}` : 'No builds on the BOQ yet'}>
       <ul className="production-ledger" role="list">
-        <li className="production-queue-row">
+        <li className={cx('production-queue-row', firstFlag && 'production-queue-flagged')}>
           <p className={cx('production-queue-label', firstFlag && 'production-flag')}>
             {firstFlag && <AlertTriangle size={16} aria-hidden="true"/>} Needs attention{flags.length > 1 && ` (${flags.length})`}
           </p>
@@ -76,7 +73,7 @@ function Workbench({ rows, total, specCount }) {
           <RecordLink focus={libraryPage}>Browse Past builds</RecordLink>
         </div>
       </div>
-    </section>
+    </Sheet>
   </>;
 }
 
@@ -86,7 +83,10 @@ function Facts({ entries, className }) {
   </dl>;
 }
 
-function SpecDialog({ item, onClose, onAdd }) {
+function SpecDialog({ item, project, onClose, onAdd }) {
+  const [quantity, setQuantity] = useState('1');
+  const [start, setStart] = useState(DEMO_TODAY);
+  const lineCost = Number(quantity) > 0 ? currency(lineTotal({ ...item, quantity })) : '—';
   return <Modal title={item.title} description="Past-build specification" className="production-dialog" onClose={onClose} wide>
     <div className={cx('production-spec', item.image && 'production-spec-illustrated')}>
       {item.image && <figure className="production-spec-figure">
@@ -101,15 +101,18 @@ function SpecDialog({ item, onClose, onAdd }) {
         ]}/>
       </div>
     </div>
-    <form className="production-spec-form" onSubmit={event => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      onAdd(item, { quantity: fields.get('quantity'), start: fields.get('start') });
-    }}>
-      <Field label="Quantity" required><input name="quantity" type="number" min="0.01" step="any" defaultValue="1" required/></Field>
-      <Field label="Production start" required><input name="start" type="date" defaultValue={DEMO_TODAY} required/></Field>
-      <Button variant="primary" icon={Plus} type="submit">Add spec to BOQ</Button>
-    </form>
+    <div className="production-spec-copy-panel">
+      <h3>Copy to {project.name}</h3>
+      <form className="production-spec-form" onSubmit={event => {
+        event.preventDefault();
+        onAdd(item, { quantity, start });
+      }}>
+        <Field label="Quantity" required><input name="quantity" type="number" min="0.01" step="any" value={quantity} onChange={event => setQuantity(event.target.value)} required/></Field>
+        <Field label="Production start" required><input name="start" type="date" value={start} onChange={event => setStart(event.target.value)} required/></Field>
+        <Button variant="primary" icon={Plus} type="submit">Add spec to BOQ</Button>
+      </form>
+      <p className="production-estimate"><span>Line estimate <strong>{lineCost}</strong></span><span>Estimated finish <strong><BuildDate date={start ? addDays(start, item.leadDays) : ''} year/></strong></span></p>
+    </div>
     <OptionalFields label="Full specification and build history" className="production-spec-details">
       <Facts entries={[
         ['Dimensions', item.dimensions], ['Materials', item.material], ['Finish', item.finish],
@@ -120,7 +123,7 @@ function SpecDialog({ item, onClose, onAdd }) {
   </Modal>;
 }
 
-function PastBuilds({ library, focus, go, onAdd }) {
+function PastBuilds({ library, focus, go, project, onAdd }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [localItem, setLocalItem] = useState(null);
@@ -149,7 +152,7 @@ function PastBuilds({ library, focus, go, onAdd }) {
 
   return <>
     <FolioHead title="Past builds" subtitle="Find a specification, check its details and copy it into the BOQ."/>
-    <div className="production-archive-tools">
+    <Sheet as="div" className="production-archive-tools">
       <div className="production-archive-search">
         <label htmlFor={searchId}>Search past builds</label>
         <div className="production-search-control">
@@ -163,26 +166,24 @@ function PastBuilds({ library, focus, go, onAdd }) {
           <option value="">All categories</option>{categories.map(value => <option key={value}>{value}</option>)}
         </select>
       </Field>
-    </div>
-    <p className="production-archive-count" aria-live="polite">{count(matches.length, 'specification')}</p>
-    {matches.length ? <ul className="production-ledger" aria-label="Past-build specifications" role="list">
-      {matches.map((item, index) => <li key={item.id}>
+      <p className="production-archive-count" aria-live="polite">{count(matches.length, 'specification')}</p>
+    </Sheet>
+    {matches.length ? <ul className="production-archive-grid" aria-label="Past-build specifications" role="list">
+      {matches.map((item, index) => <li key={item.id} className={item.image ? undefined : 'production-archive-text-only'}>
         <a className="production-archive-row" href={routeHref('production', specPage(item))} onClick={event => openSpec(event, item)} aria-label={`View spec: ${item.title}`}>
-          <ProductArt item={item} className="production-archive-art" eager={index === 0}/>
+          {item.image && <ProductArt item={item} className="production-archive-art" eager={index < 3}/>}
           <div className="production-archive-copy">
             <p className="production-meta">{[item.code, item.category].filter(Boolean).join(' · ')}</p>
             <h2>{item.title}</h2>
             {item.material && <p>{item.material}</p>}
+            <p className="production-archive-cost"><strong>{currency(item.unitCost)}</strong> / {item.unit} · {count(item.leadDays, 'day')} lead</p>
           </div>
-          <div className="production-archive-cost">
-            <p><strong>{currency(item.unitCost)}</strong> / {item.unit}</p>
-            <p>{count(item.leadDays, 'day')} lead</p>
-          </div>
-          <span className="production-archive-cta">View spec <ArrowRight size={16} aria-hidden="true"/></span>
+          <ArrowRight size={18} className="production-archive-cta" aria-hidden="true"/>
         </a>
       </li>)}
-    </ul> : <Empty title="No matching builds" description="Try a different code, material or category."/>}
-    {selected && <SpecDialog key={selected.id} item={selected} onClose={closeSpec} onAdd={onAdd}/>}
+    </ul> : <Sheet title="Library results"><Empty title="No matching builds" description="Try a different code, material or category."
+      action={<Button onClick={() => { setCategory(''); setQuery(''); searchRef.current?.focus(); }}>Clear filters</Button>}/></Sheet>}
+    {selected && <SpecDialog key={selected.id} item={selected} project={project} onClose={closeSpec} onAdd={onAdd}/>}
   </>;
 }
 
@@ -286,9 +287,9 @@ function BoqLine({ row, art, savedSpec, expanded, onToggle, onStatus, onEdit, on
         </div>
       </div>
       <dl className="production-boq-summary">
-        <div><dt>Line total</dt><dd><strong>{currency(lineTotal(row))}</strong><span>{row.quantity} {row.unit}</span></dd></div>
+        <div><dt>Line total</dt><dd><strong>{currency(lineTotal(row))}</strong><span>{row.quantity} {row.unit} × {currency(row.unitCost)}</span></dd></div>
         <div><dt>Finish</dt><dd><strong><BuildDate date={row.end}/></strong><span>Starts <BuildDate date={row.start}/></span></dd></div>
-        <div><dt>Status</dt><dd><strong>{lineStatuses[row.status]}</strong></dd></div>
+        <div><dt>Status</dt><dd><Badge tone={row.status === 'planned' ? 'neutral' : 'blue'}>{lineStatuses[row.status]}</Badge></dd></div>
       </dl>
       <button className="production-line-toggle" type="button" aria-expanded={expanded} aria-controls={detailsId} aria-label={`Details for ${row.title}`} onClick={onToggle}>
         Details <ChevronDown size={15} aria-hidden="true"/>
@@ -362,10 +363,14 @@ function BillOfQuantities({ rows, total, library, project, focusId, update, onAd
   }
 
   return <>
-    <FolioHead title="Bill of quantities" subtitle={`${count(rows.length, 'line')} · ${currency(total)} total`}
+    <FolioHead title="Bill of quantities" subtitle="Quantities, costs and estimated completion for this project."
       action={<Button variant="primary" icon={Plus} onClick={() => setEditor({ line: blankLine() })}>Add line</Button>}/>
-    {rows.length > 0 && <div className="production-boq-tools"><Button variant="ghost" icon={ArrowDownToLine} onClick={() => downloadCsv(project, rows)}>Export BOQ</Button></div>}
-    {rows.length ? <ul className="production-ledger" aria-label="BOQ lines" role="list">
+    <Sheet className="production-boq-ledger" aria-labelledby="production-cost-heading">
+      <div className="production-boq-tools">
+        <div><h2 id="production-cost-heading">Project total</h2><p className="production-total"><strong>{currency(total)}</strong><span>{count(rows.length, 'line')}</span></p></div>
+        {rows.length > 0 && <Button icon={ArrowDownToLine} onClick={() => downloadCsv(project, rows)}>Export BOQ</Button>}
+      </div>
+      {rows.length ? <ul className="production-ledger" aria-label="BOQ lines" role="list">
       {rows.map(row => {
         const source = library.find(item => item.id === row.catalogueId);
         const savedSpec = source || library.find(item => item.title.trim().toLowerCase() === row.title.trim().toLowerCase());
@@ -374,7 +379,8 @@ function BillOfQuantities({ rows, total, library, project, focusId, update, onAd
           onStatus={status => updateLine(row, { status }, 'Production status updated')}
           onEdit={() => setEditor({ line: row, editing: true })} onIssue={() => setIssueFor(row)} onSaveSpec={() => onSaveSpec(row)}/>;
       })}
-    </ul> : <Empty title="No BOQ lines yet" description="Add a custom line or copy a specification from Past builds." action={<RecordLink focus={libraryPage}>Browse Past builds</RecordLink>}/>}
+      </ul> : <Empty title="No BOQ lines yet" description="Add a custom line or copy a specification from Past builds." action={<RecordLink focus={libraryPage}>Browse Past builds</RecordLink>}/>}
+    </Sheet>
     {editor && <Modal title={editor.editing ? 'Edit production line' : 'Add a custom line'} description={editor.editing ? editor.line.title : undefined} className="production-dialog" onClose={() => setEditor(null)}>
       <LineForm initial={editor.line} editing={editor.editing} onClose={() => setEditor(null)} onSave={line => {
         if (editor.editing) updateLine(editor.line, line, 'Production line updated');
@@ -420,6 +426,6 @@ export default function Production({ state, project, update, go, focus = {} }) {
     {view === 'workbench' ? <Workbench rows={rows} total={total} specCount={library.length}/>
       : view === 'boq' ? <BillOfQuantities key={`${project.id}:${focus.id || ''}`} rows={rows} total={total} library={library} project={project}
         focusId={focus.id} update={update} onAdd={addItem} onSaveSpec={saveToLibrary}/>
-      : <PastBuilds library={library} focus={focus} go={go} onAdd={addItem}/>}
+       : <PastBuilds library={library} focus={focus} go={go} project={project} onAdd={addItem}/>}
   </div>;
 }

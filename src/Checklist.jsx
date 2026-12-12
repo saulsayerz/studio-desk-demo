@@ -1,4 +1,5 @@
 import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
+import { Sheet } from './ui.jsx';
 
 const sections = [
   { title: 'Design', summary: 'Client agreements, stages and follow-up', rows: [
@@ -47,8 +48,7 @@ export default function Checklist({ onPreviewNotification, onPersona }) {
   const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
     <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. Studio lead chooses one of three workspaces. Each team’s <strong>Home</strong> has a box for every page, a project picker and folded <strong>Calendar and tools</strong>. Changes stay in this browser.</p>
-    {sections.map(({ title, summary, rows }, i) => <section className="coverage-section" key={title} aria-labelledby={`coverage-${i}`}>
-      <header><h2 id={`coverage-${i}`}>{title}</h2><p>{summary}</p></header>
+    {sections.map(({ title, summary, rows }) => <Sheet className="coverage-section" key={title} title={title} meta={summary}>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
         <div className="coverage-copy"><h3>{item}</h3><p>{detail}</p></div>
         <div className="coverage-links">{links.map(([text, href]) => actions[href]
@@ -56,15 +56,14 @@ export default function Checklist({ onPreviewNotification, onPersona }) {
           : <a key={text} href={href}>{text}<ArrowRight size={13} aria-hidden="true"/></a>)}</div>
         <span className={`coverage-status coverage-${status}`}>{status === 'ready' && <Check size={13} aria-hidden="true"/>}{statusLabels[status]}</span>
       </li>)}</ul>
-    </section>)}
-    <section className="coverage-references" aria-labelledby="design-references">
-      <h2 id="design-references">Design references</h2>
+    </Sheet>)}
+    <Sheet className="coverage-references" title="Design references">
       <ul>
         <li><a href="https://programa.design/features/schedules-for-interior-designers">Programa <ArrowUpRight size={12} aria-hidden="true"/></a> for the spec library and project schedule.</li>
         <li><a href="https://basecamp.com/features">Basecamp <ArrowUpRight size={12} aria-hidden="true"/></a> for the project calendar and straightforward to-dos.</li>
         <li><a href="https://buildertrend.com/help-article/client-updates-overview/">Buildertrend <ArrowUpRight size={12} aria-hidden="true"/></a> for the weekly update and review flow.</li>
         <li><a href="https://framacph.com/collections/furniture">FRAMA <ArrowUpRight size={12} aria-hidden="true"/></a> for the photo-led furniture index.</li>
       </ul>
-    </section>
+    </Sheet>
   </div>;
 }

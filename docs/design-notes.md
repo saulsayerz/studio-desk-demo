@@ -1,16 +1,22 @@
-# Design references
+# Studio Desk design references
 
-[Programa](https://programa.design/) was the closest product match: it is built for interior design studios, where a reusable specification carries through to project work. Its public [schedules](https://programa.design/features/schedules-for-interior-designers) and [project management screens](https://programa.design/features/best-interior-design-project-management-software) informed the project selector and the link between a photo-led library and a compact quantities table.
+## Home and work pages
 
-- [Basecamp’s Calendar and To-dos](https://basecamp.com/features) informed the calendar-first project home and simple task rows with an owner, a date, and a completion control.
-- [Sunsama’s weekly planning guide](https://www.sunsama.com/pro-tips/planning-an-entire-week-in-sunsama) informed the selected-day agenda alongside the week grid, with an agenda rather than tiny event text on phones.
-- [Buildertrend’s Client Updates](https://buildertrend.com/help-article/client-updates-overview/) informed the weekly report flow: draft from project records, edit, submit, and review in the same place.
-- [FRAMA’s furniture collection](https://framacph.com/collections/furniture) informed the spare image-and-description layout for browsing past builds. Our bundled [reference photos](catalogue-images.md) are licensed Pexels images, not FRAMA assets or actual client builds.
+Home is the directory. Studio lead starts with three adjoining navy bays; the chosen team then opens its own navy page grid. Both Homes have the same **Active project** picker. Switching projects there stays on the current Home. Team tools stay folded below the boxes, and the tiles reflow to two columns on phones.
 
-Studio Desk uses its own layout, Manrope type, and navy palette. Slate, sky blue and steel distinguish the teams on the calendar; records also have written team labels. Amber and red are reserved for warnings and problems. The reference sites' branding, layouts, and screenshots are not bundled with the app.
+Work pages keep a slim navy return bar and open onto pale blue canvas and white working sheets. The sheet contains real records or a short empty-state explanation. Reading pages have back links to both their list and team Home. Lists keep a clear page-specific action; notes, reminders and specifications can still be expanded in editors. There is no sidebar, drawer, or global action bar.
 
-Home is the directory. Studio lead starts with three adjoining blue bays. The next screen is the chosen team’s own Home, with one blue box per work page. The grid reflows into two columns on phones. Project choice and role switching stay on Home; shared tools are folded below the boxes.
+## What transferred from the public references
 
-Work pages use the same navy palette, a page-specific action, and a visible link to the team Home. Record readers also link back to their list. Calendar filters, optional notes, reminders, attachments and specifications can be expanded where needed. There is no sidebar, drawer, or global action bar.
+| Reference | Applied to Studio Desk |
+| --- | --- |
+| [Linear’s UI redesign](https://linear.app/now/how-we-redesigned-the-linear-ui) | Give navigation, the working surface and the record title different visual weight. No copied navigation rails. |
+| [Programa’s Meeting Notes](https://help.programa.com.au/en/articles/15885249-how-to-manage-your-meeting-notes) and [linked tasks](https://help.programa.com.au/en/articles/15868149-how-to-create-tasks-from-your-meeting-notes) | Date-led notes with an excerpt of what was recorded. Opening a note shows full text and links to real follow-ups. No auto-generated summaries or empty second pane. |
+| [Buildertrend’s mobile agenda](https://buildertrend.com/help-article/schedule-on-mobile/) and [Client Updates](https://buildertrend.com/help-article/client-updates-overview/) | Dates and exceptions are easy to scan in the site daybook; report drafts and approved updates have distinct written states. |
+| [Fieldwire’s RFIs](https://help.fieldwire.com/hc/en-us/articles/4408422176539-Introduction-to-RFIs-in-Fieldwire) | Keep the question, recipient, deadline and answer together. Preserve Studio Desk's two-team sharing and single reply action. |
+| [FRAMA’s furniture collection](https://framacph.com/collections/furniture) and [Programa’s specifications](https://programa.design/features/product-specifications) | Use photos and captions to browse past builds, then an amount-led ledger to compare quantities. The spec copy form previews the new line cost and estimated finish. |
+| [USWDS Collection](https://designsystem.digital.gov/components/collection/) and [GOV.UK Task list](https://design-system.service.gov.uk/components/task-list/default/) | One clear link per record, with enough context to choose it and written statuses rather than color alone. |
+
+These are layout and interaction references, not bundled assets. Studio Desk uses its own Manrope typography and navy/slate palette. Its seven [reference photos](catalogue-images.md) are credited Pexels photos, not actual client builds.
 
 See the live [diagram and voice-note checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) for links to the workflows and the boundaries of the demo.

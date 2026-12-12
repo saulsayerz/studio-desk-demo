@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Plus, Send } from 'lucide-react';
 import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { Button, Field, FolioHead, Modal, OptionalFields } from '../ui.jsx';
+import { Button, Field, FolioHead, Modal, OptionalFields, Sheet, cx } from '../ui.jsx';
 import { addDays, currency, dateParts, daysBetween, DEMO_TODAY, fmtDate, getAlerts, paymentWaitsForDelivery, REVIEWERS, statusLabels, uid, vendorConflicts } from '../model.js';
 import './project.css';
 
@@ -11,9 +11,12 @@ const reportStatus = report => report.status === 'draft' ? 'Draft' : report.revi
 const statusLabel = status => statusLabels[status] || status;
 const recordNote = (title, kind, itemId, tab, body, extra) => ({ title, division: 'project', kind, itemId, tab, body, ...extra });
 
-function Dates({ start, end, year = false }) {
+function Dates({ start, end, year = false, compact = false }) {
   const range = end && end !== start;
   const spansYears = range && start?.slice(0, 4) !== end.slice(0, 4);
+  if (compact && range && start?.slice(0, 7) === end.slice(0, 7)) {
+    return <><time dateTime={start} aria-label={fmtDate(start, { year })}>{Number(start.slice(-2))}</time>–<time dateTime={end}>{fmtDate(end, { year })}</time></>;
+  }
   return <><time dateTime={start}>{fmtDate(start, { year: spansYears || (year && !range) })}</time>{range && <> – <time dateTime={end}>{fmtDate(end, { year: year || spansYears })}</time></>}</>;
 }
 
@@ -23,24 +26,25 @@ function TextLink({ href, children }) {
   </a>;
 }
 
-function LogSection({ title, action, children }) {
-  return <section className="project-log-section" aria-label={title}>
-    <header className="project-log-heading"><h2>{title}</h2>{action}</header>
-    {children}
-  </section>;
+function LogSection({ className, ...props }) {
+  return <Sheet className={cx('project-log-section', className)} {...props}/>;
 }
 
-function RegisterRow({ href, onClick, date, title, detail, status, tone }) {
+function RegisterRow({ href, onClick, date, title, detail, status, tone, preview, value, conflict }) {
+  const id = useId();
   const content = <>
-    {date && <span className="project-register-date">{date}</span>}
+    {date && <span className="project-register-date" id={`${id}-date`}>{date}</span>}
     <span className="project-register-copy">
-      <strong>{title}</strong>
+      <strong id={id}>{title}</strong>
+      {value && <span className="project-register-value">{value}</span>}
       {detail && <span className="project-register-detail">{detail}</span>}
-      {status && <span className="project-register-status" data-tone={tone}>{status}</span>}
+      {preview && <span className="project-register-preview">{preview}</span>}
+      {status && <span className="project-register-status" data-tone={tone} id={`${id}-status`}>{status}</span>}
     </span>
     <ChevronRight className="project-register-arrow" size={18} aria-hidden="true"/>
   </>;
-  const props = { className: 'project-register-row', 'data-dated': Boolean(date) };
+  const props = { className: cx('project-register-row', conflict && 'project-conflict-row'), 'data-dated': Boolean(date),
+    'aria-labelledby': id, 'aria-describedby': [date && `${id}-date`, status && `${id}-status`].filter(Boolean).join(' ') || undefined };
   return <li>{href ? <a {...props} href={href}>{content}</a> : <button {...props} type="button" onClick={onClick}>{content}</button>}</li>;
 }
 
@@ -49,10 +53,10 @@ function Facts({ items }) {
 }
 
 function RecordFrame({ title, subtitle, children }) {
-  return <article className="project-record">
+  return <Sheet as="article" className="project-record sheet-pad" aria-labelledby="page-title">
     <FolioHead title={title} subtitle={subtitle}/>
     {children}
-  </article>;
+  </Sheet>;
 }
 
 function EmptyLine({ children }) {
@@ -82,8 +86,8 @@ const overlapEnd = ({ a, b }) => a.end < b.end ? a.end : b.end;
 function ConflictRow({ conflict }) {
   const { a, b, date, location } = conflict;
   return <RegisterRow href={projectHref('vendors', b.id, 'vendor')}
-    date={<Dates start={date} end={overlapEnd(conflict)}/>} title={`${location} booking conflict`}
-    detail={`${a.vendor} overlaps ${b.vendor}`} status="Review overlap" tone="amber"/>;
+    date={<Dates start={date} end={overlapEnd(conflict)} compact/>} title={`${location} booking conflict`}
+    detail={`${a.vendor} overlaps ${b.vendor}`} status="Review overlap" tone="amber" conflict/>;
 }
 
 function scheduleItems(vendors, deliveries) {
@@ -95,8 +99,8 @@ function scheduleItems(vendors, deliveries) {
 
 function ScheduleRows({ items }) {
   return <ul className="project-register">{items.map(({ kind, record, date, end }) =>
-    <RegisterRow key={`${kind}-${record.id}`} href={projectHref('vendors', record.id, kind)} date={<Dates start={date} end={end}/>}
-      title={record.title} detail={[record.vendor, kind === 'delivery' ? record.owner : record.location].filter(Boolean).join(' · ')}
+    <RegisterRow key={`${kind}-${record.id}`} href={projectHref('vendors', record.id, kind)} date={<Dates start={date} end={end} compact/>}
+      title={record.title} detail={[kind === 'delivery' && 'Supplier delivery', record.vendor, kind === 'delivery' ? record.owner : record.location].filter(Boolean).join(' · ')}
       {...(kind === 'delivery' ? deliveryStatus(record) : { status: record.status === 'done' ? 'Work window · Done' : 'Work window' })}/>
   )}</ul>;
 }
@@ -104,7 +108,7 @@ function ScheduleRows({ items }) {
 function ReportRow({ report, canApprove }) {
   return <RegisterRow href={projectHref('reports', report.id)} date={<Dates start={report.date} year/>} title={report.title}
     detail={[`${report.progress}% progress`, report.reviewedBy && `Approved by ${report.reviewedBy}`].filter(Boolean).join(' · ')}
-    status={reportStatus(report)} tone={canApprove && report.reviewStatus === 'pending' ? 'amber' : undefined}/>;
+    preview={report.summary} status={reportStatus(report)} tone={canApprove && report.reviewStatus === 'pending' ? 'amber' : report.reviewStatus === 'approved' ? 'blue' : undefined}/>;
 }
 
 function SiteDaybook({ state, project, schedule, conflicts, latestReport, requests, canApprove }) {
@@ -125,19 +129,21 @@ function SiteDaybook({ state, project, schedule, conflicts, latestReport, reques
 
   return <>
     <FolioHead title="Site delivery" subtitle={[`${dateParts(DEMO_TODAY, { weekday: 'short' })} ${fmtDate(DEMO_TODAY, { year: true })}`, project.location].filter(Boolean).join(' · ')}/>
-    {followUps.length > 0 && <LogSection title="Needs attention">
+    {followUps.length > 0 && <LogSection title="Needs attention" className="project-attention" meta={`${followUps.length} ${followUps.length === 1 ? 'follow-up' : 'follow-ups'}`}>
       <ul className="project-register">{followUps.slice(0, 2)}</ul>
       {followUps.length > 2 && <details className="project-disclosure"><summary>Show {followUps.length - 2} more follow-ups</summary><ul className="project-register">{followUps.slice(2)}</ul></details>}
     </LogSection>}
-    <LogSection title="Next 7 days" action={<TextLink href={projectHref('vendors')}>Vendor schedule</TextLink>}>
+    <LogSection title="Next 7 days" meta={<Dates start={DEMO_TODAY} end={through} compact/>} action={<TextLink href={projectHref('vendors')}>Vendor schedule</TextLink>}>
       {nearTerm.length ? <ScheduleRows items={nearTerm}/> : <EmptyLine>No work windows or deliveries booked in the next seven days.</EmptyLine>}
     </LogSection>
-    <LogSection title="Latest report" action={<TextLink href={projectHref('reports')}>Weekly reports</TextLink>}>
-      {latestReport ? <ul className="project-register"><ReportRow report={latestReport} canApprove={canApprove}/></ul> : <EmptyLine>No weekly report yet. Create a draft from the site records in Weekly reports.</EmptyLine>}
-    </LogSection>
-    <LogSection title="Team requests">
-      <ul className="project-register"><RegisterRow href={projectHref('requests')} title="RFI / RFC" detail={`${incoming} needing our reply · ${waiting} waiting on another team`}/></ul>
-    </LogSection>
+    <div className="project-daybook-bottom">
+      <LogSection title="Latest report" action={<TextLink href={projectHref('reports')}>Weekly reports</TextLink>}>
+        {latestReport ? <ul className="project-register"><ReportRow report={latestReport} canApprove={canApprove}/></ul> : <EmptyLine>No weekly report yet. Create a draft from the site records in Weekly reports.</EmptyLine>}
+      </LogSection>
+      <LogSection title="Team requests">
+        <ul className="project-register"><RegisterRow href={projectHref('requests')} title="RFI / RFC" detail={`${incoming} needing our reply · ${waiting} waiting on another team`}/></ul>
+      </LogSection>
+    </div>
   </>;
 }
 
@@ -166,7 +172,7 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
         <ul className="project-register">{relevantConflicts.map(conflict => {
           const other = conflict.a.id === record.id ? conflict.b : conflict.a;
           return <RegisterRow key={other.id} href={projectHref('vendors', other.id, 'vendor')}
-            date={<Dates start={conflict.date} end={overlapEnd(conflict)}/>} title={other.title}
+            date={<Dates start={conflict.date} end={overlapEnd(conflict)} compact/>} title={other.title}
             detail={`${other.vendor} · ${conflict.location}`} status="Review other booking" tone="amber"/>;
         })}</ul>
       </LogSection>}
@@ -178,16 +184,15 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
   return <>
     <FolioHead title="Vendor schedule" subtitle="Book site work and confirm individual supplier deliveries."
       action={<Button variant="primary" icon={Plus} onClick={() => openEditor(addingWindow ? 'vendor' : 'delivery')}>{addingWindow ? 'Add work window' : 'Add delivery'}</Button>}/>
-    {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts">
+    {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts" className="project-attention">
       <ul className="project-register">{conflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>)}</ul>
     </LogSection>}
-    <div className="project-register-toolbar">
+    <LogSection title={filter === 'vendor' ? 'Work windows' : filter === 'delivery' ? 'Supplier deliveries' : 'Schedule entries'} action={<div className="project-register-toolbar">
       <label className="project-filter"><span>Show</span><select value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="all">All entries</option><option value="vendor">Work windows</option><option value="delivery">Deliveries</option>
       </select></label>
       {filter === 'all' && <Button variant="ghost" icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button>}
-    </div>
-    <LogSection title={filter === 'vendor' ? 'Work windows' : filter === 'delivery' ? 'Supplier deliveries' : 'Schedule entries'}>
+    </div>}>
       {shown.length ? <ScheduleRows items={shown}/> : <EmptyLine>No entries in this view.</EmptyLine>}
     </LogSection>
   </>;
@@ -225,7 +230,7 @@ function ReportsPage({ reports, focus, canApprove, newReport, submitReport, appr
     {groups.map(([title, rows]) => rows.length > 0 && <LogSection key={title} title={title}>
       <ul className="project-register">{rows.map(report => <ReportRow key={report.id} report={report} canApprove={canApprove}/>)}</ul>
     </LogSection>)}
-    {!reports.length && <EmptyLine>No reports yet. Create a draft from this site’s records.</EmptyLine>}
+    {!reports.length && <LogSection title="Site updates"><EmptyLine>No reports yet. Create a draft from this site’s records.</EmptyLine></LogSection>}
   </>;
 }
 
@@ -245,10 +250,10 @@ function ContractsPage({ contracts, focus, openEditor }) {
   return <>
     <FolioHead title="Project contracts" subtitle="Supplier agreements, references, and expiry dates."
       action={<Button variant="primary" icon={Plus} onClick={() => openEditor('contract')}>Add contract</Button>}/>
-    {contracts.length ? <LogSection title="Agreements by expiry"><ul className="project-register">{[...contracts].sort((a, b) => byDate(a.end, b.end)).map(contract =>
+    <LogSection title="Agreements by expiry">{contracts.length ? <ul className="project-register">{[...contracts].sort((a, b) => byDate(a.end, b.end)).map(contract =>
       <RegisterRow key={contract.id} href={projectHref('contracts', contract.id, 'contract')} date={<Dates start={contract.end} year/>}
         title={contract.title} detail={[contract.vendor, contract.reference].filter(Boolean).join(' · ')} status={statusLabel(contract.status)}/>
-    )}</ul></LogSection> : <EmptyLine>No contracts recorded for this site.</EmptyLine>}
+    )}</ul> : <EmptyLine>No contracts recorded for this site.</EmptyLine>}</LogSection>
   </>;
 }
 
@@ -289,10 +294,10 @@ function PaymentsPage({ state, invoices, contracts, deliveries, focus, openEdito
     <FolioHead title="Project payments" subtitle="Supplier instalments, due dates, and delivery-linked reminders."
       action={contracts.length > 0 && <Button variant="primary" icon={Plus} onClick={() => openEditor('payment')}>Add instalment</Button>}/>
     {!contracts.length && <TextLink href={projectHref('contracts')}>Add a contract before creating an instalment</TextLink>}
-    {sorted.length ? <LogSection title="Instalments"><ul className="project-register">{sorted.map(invoice =>
+    <LogSection title="Instalments">{sorted.length ? <ul className="project-register">{sorted.map(invoice =>
       <RegisterRow key={invoice.id} href={projectHref('payments', invoice.id, 'invoice')} date={<Dates start={invoice.due} year/>}
-        title={invoice.title} detail={[currency(invoice.amount), invoice.vendor || invoice.owner].filter(Boolean).join(' · ')} {...paymentStatus(state, invoice)}/>
-    )}</ul></LogSection> : <EmptyLine>No instalments recorded for this site.</EmptyLine>}
+        title={invoice.title} value={currency(invoice.amount)} detail={invoice.vendor || invoice.owner} {...paymentStatus(state, invoice)}/>
+    )}</ul> : <EmptyLine>No instalments recorded for this site.</EmptyLine>}</LogSection>
   </>;
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, MessageSquare, Plus } from 'lucide-react';
-import { Button, Empty, Field, FolioHead, Modal, OptionalFields } from './ui.jsx';
+import { Button, Empty, Field, FolioHead, Modal, OptionalFields, Sheet } from './ui.jsx';
 import { STUDIO_LEAD, TEAM_MEMBERS, requestSharedWith, routeHref } from './access.js';
 import { DEMO_TODAY, DIVISIONS, fmtDate, recipientLabel, uid } from './model.js';
 
@@ -42,7 +42,7 @@ export default function TeamRequests({ state, project, update, team, focus, go }
     setReply('');
   }
 
-  if (focus.id) return <article className="request-reader">
+  if (focus.id) return <Sheet as="article" className="request-reader sheet-pad" aria-labelledby="page-title">
     {!selected ? <FolioHead title="Request unavailable" subtitle="Choose a request shared with this team on the active project."/> : <>
       <p className="request-number">{selected.number}</p>
       <FolioHead title={selected.title} subtitle={`${label(selected.from)} → ${label(selected.to)}`}/>
@@ -63,19 +63,21 @@ export default function TeamRequests({ state, project, update, team, focus, go }
         {state.viewer === STUDIO_LEAD && <a className="folio-back" href={routeHref(selected.to, requestFocus(selected.id))}>Open in {label(selected.to)} <ArrowRight size={16} aria-hidden="true"/></a>}
       </div>}
     </>}
-  </article>;
+  </Sheet>;
 
   return <div className="request-register">
     <FolioHead title={title} subtitle="Questions and confirmations shared between teams." action={<Button variant="primary" icon={Plus} onClick={() => setCompose(true)}>New request</Button>}/>
-    {rows.length ? grouped.filter(([, list]) => list.length > 0).map(([heading, list]) => <section className="request-batch" key={heading}>
-      <h2>{heading}</h2>
+    {rows.length ? grouped.filter(([, list]) => list.length > 0).map(([heading, list]) => <Sheet className="request-batch" key={heading} title={heading} meta={`${list.length} ${list.length === 1 ? 'thread' : 'threads'}`}>
       <ul className="request-rows">{list.map(r => <li key={r.id}>
         <a href={routeHref(team, requestFocus(r.id))}>
-          <span><small>{r.number} · {label(r.from)} → {label(r.to)}</small><strong>{r.title}</strong><span className="request-row-meta">{r.status === 'answered' ? requestStatus(r) : r.due ? `Reply by ${fmtDate(r.due)}` : 'No reply date'}</span></span>
+          <span className="request-row-copy"><small>{r.number} · {label(r.from)} → {label(r.to)}</small><strong>{r.title}</strong>
+            <span className="request-excerpt">{r.status === 'answered' ? r.reply || r.detail : r.detail}</span>
+            <span className="request-row-meta">{r.status === 'answered' ? requestStatus(r) : r.due ? `Reply by ${fmtDate(r.due)}` : 'No reply date'}{r.assignee && ` · ${recipientLabel(r.assignee)}`}</span>
+          </span>
           <ArrowRight size={19} aria-hidden="true"/>
         </a>
       </li>)}</ul>
-    </section>) : <Empty title="No requests for this team" description="New questions and replies will appear here." icon={MessageSquare}/>}
+    </Sheet>) : <Sheet title="Shared requests"><Empty title="No requests for this team" description="New questions and replies will appear here." icon={MessageSquare}/></Sheet>}
     {compose && <Modal title="New team request" description="Ask another team for information or for a decision." onClose={() => setCompose(false)}>
       <form className="form-grid" onSubmit={send}>
         <Field label="Subject" required className="span-two"><input autoFocus name="title" required maxLength={110} placeholder="e.g. Confirm the oak finish"/></Field>

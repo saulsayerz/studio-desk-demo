@@ -31,6 +31,14 @@ export function FolioHead({ title, subtitle, action }) {
   </header>;
 }
 
+export function Sheet({ as: Tag = 'section', title, meta, action, className, children, ...props }) {
+  const id = useId();
+  return <Tag className={cx('work-sheet', className)} aria-labelledby={title ? id : undefined} {...props}>
+    {title && <header className="sheet-heading"><h2 id={id}>{title}</h2>{meta && <span className="sheet-meta">{meta}</span>}{action}</header>}
+    {children}
+  </Tag>;
+}
+
 export function Empty({ title, description, icon: Icon = Inbox, action }) {
   return <div className="empty-state"><span className="empty-icon"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3>{description && <p>{description}</p>}{action}</div>;
 }

@@ -1,6 +1,6 @@
 # Studio Desk
 
-Studio Desk is a lightweight, browser-based demo for Design, Project, and Production teams. Studio lead starts with three team choices. Each opens a **Home** with one box per page, on phone and laptop, without a sidebar or drawer.
+Studio Desk is a lightweight, browser-based demo for Design, Project, and Production teams. Studio lead can choose the active project and one of three teams from Home. Each team opens a **Home** with one box per page, on phone and laptop, without a sidebar or drawer.
 
 The repository is a **front-end prototype**, not a production service. **Acting as** previews which records and pages each team sees. It uses sample content and saves changes in the current browser. There is no server, sign-in, enforced permissions, external notification delivery, or connected AI. See [the demo guide](docs/README.md) and [the product requirements](docs/spec.md).
 

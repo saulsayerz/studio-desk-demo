@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, OptionalFields, Tabs, cx } from './ui.jsx';
+import { Button, OptionalFields, Sheet, Tabs, cx } from './ui.jsx';
 import { addDays, buildIcs, calendarEvents, dateParts, daysBetween, DEMO_TODAY, DIVISIONS, eventsOn, fmtDate, layoutWeekRanges, monthStart, shiftMonth, weekStart } from './model.js';
 
 const divisionFilters = [{ id: 'all', label: 'All teams' }, ...Object.entries(DIVISIONS).map(([id, d]) => ({ id, label: d.name }))];
@@ -94,12 +94,12 @@ export function WeekPreview({ events, onOpen, onCalendar }) {
   const [showAgenda, setShowAgenda] = useState(false);
   function select(iso) { setSelected(iso); setShowAgenda(true); }
   function go(iso) { setDate(iso); setSelected(iso); setShowAgenda(false); }
-  return <section className="week-preview" aria-labelledby="week-preview-heading">
+  return <Sheet className="week-preview sheet-pad" aria-labelledby="week-preview-heading">
     <div className="desk-section-head calendar-section-head"><div><h2 id="week-preview-heading">This week</h2><p>{weekLabel(date)}</p></div><DateControls mode="week" onMove={offset => go(addDays(date, offset * 7))} onToday={() => go(DEMO_TODAY)}/></div>
     <WeekGrid date={date} events={events} compact selected={selected} onSelect={select} onOpen={onOpen}/>
     <div className="calendar-foot"><CalendarLegend/><button className="text-button" type="button" onClick={() => onCalendar(selected)}>Open calendar <ArrowRight size={14}/></button></div>
     <Agenda date={selected} events={events} onOpen={onOpen} className={cx('overview-agenda', showAgenda && 'overview-agenda-revealed')}/>
-  </section>;
+  </Sheet>;
 }
 
 export default function Calendar({ state, project, focus, team, onOpen, notify }) {
@@ -123,7 +123,7 @@ export default function Calendar({ state, project, focus, team, onOpen, notify }
     notify('Calendar downloaded. Import the .ics file into your calendar app.');
   }
   const props = { date, events, selected, onSelect: setSelected, onOpen };
-  return <section className="calendar-page" aria-label="Project calendar">
+  return <Sheet className="calendar-page sheet-pad" aria-label="Project calendar">
     <div className="calendar-toolbar">
       <div className="date-range"><DateControls mode={mode} onMove={offset => go(mode === 'week' ? addDays(date, offset * 7) : shiftMonth(date, offset))} onToday={() => go(DEMO_TODAY)}/><strong>{label}</strong></div>
       <Tabs items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} active={mode} onChange={setMode} label="Calendar view"/>
@@ -136,5 +136,5 @@ export default function Calendar({ state, project, focus, team, onOpen, notify }
       </div>
     </OptionalFields>
     <div className="calendar-layout"><div className="calendar-preview">{mode === 'week' ? <WeekGrid {...props}/> : <MonthGrid {...props}/>}<div className="calendar-foot"><CalendarLegend team={team} hasShared={team && events.some(e => e.shared)}/></div></div><Agenda date={selected} events={events} onOpen={onOpen} projects={acrossProjects ? state.projects : null}/></div>
-  </section>;
+  </Sheet>;
 }
