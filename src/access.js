@@ -8,12 +8,12 @@ export const TEAM_MEMBERS = {
 };
 export const TEAM_SECTIONS = {
   design: [
-    ['overview', 'Agreement & timeline'], ['contracts', 'Contracts'], ['tasks', 'Tasks'],
-    ['invoices', 'Invoices'], ['meetings', 'Meeting notes'], ['requests', 'Team requests'],
+    ['tasks', 'Tasks'], ['meetings', 'Meeting notes'], ['overview', 'Agreement & timeline'],
+    ['contracts', 'Contracts'], ['invoices', 'Invoices'], ['requests', 'Team requests'],
   ],
   project: [
-    ['overview', 'Site daybook'], ['sites', 'Sites'], ['vendors', 'Vendor schedule'],
-    ['contracts', 'Contracts'], ['reports', 'Weekly reports'], ['payments', 'Payments'], ['requests', 'RFI / RFC'],
+    ['overview', 'Site daybook'], ['sites', 'Sites'], ['vendors', 'Vendor schedule'], ['requests', 'RFI / RFC'],
+    ['reports', 'Weekly reports'], ['contracts', 'Contracts'], ['payments', 'Payments'],
   ],
   production: [
     ['workbench', 'Workbench'], ['library', 'Past builds'], ['boq', 'Bill of quantities'], ['requests', 'Team requests'],

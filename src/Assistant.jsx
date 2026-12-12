@@ -5,10 +5,10 @@ import { DIVISIONS, fmtDate, getAlerts } from './model.js';
 import { Button, FolioHead } from './ui.jsx';
 
 const examples = [
-  { id: 'risks', title: 'What needs attention?', hint: 'Deadlines, conflicts and issues' },
-  { id: 'report', title: 'Draft a weekly update', hint: 'Summarize the work you can see' },
-  { id: 'contract', title: 'Which contract dates matter?', hint: 'Find dates in saved contract fields' },
-  { id: 'requests', title: 'Summarize requests and replies', hint: 'See what’s waiting and what teams decided' },
+  { id: 'risks', label: 'What’s urgent?', title: 'What needs attention?' },
+  { id: 'report', label: 'Weekly update', title: 'Draft a weekly update' },
+  { id: 'contract', label: 'Contract dates', title: 'Which contract dates matter?' },
+  { id: 'requests', label: 'Request summary', title: 'Summarize requests and replies' },
 ];
 
 function topicFor(question) {
@@ -101,7 +101,7 @@ export default function Assistant({ state, project, focus, onOpen }) {
         <h2 className="assistant-examples-title" id="assistant-examples-heading">Example questions</h2>
         <div className="assistant-choices">{examples.filter(example => example.id !== 'contract' || team !== 'production').map(example => <button type="button" key={example.id}
           onClick={() => { setDraft(''); setTurn({ ...exampleTurn(example), interactive: true }); }} aria-pressed={Boolean(turn?.example && turn.topic === example.id)}>
-          <strong>{example.title}</strong><span>{example.hint}</span><ChevronRight size={16} aria-hidden="true"/>
+          {example.label}
         </button>)}</div>
       </section>
       {turn && <div className="assistant-turn">

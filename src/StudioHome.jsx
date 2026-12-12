@@ -1,6 +1,8 @@
+import { CalendarRange, ClipboardList, FileChartColumnIncreasing, FileSignature, Hammer, Images, ListChecks, ListOrdered, MapPin, MessagesSquare, NotebookPen, Receipt, Wallet } from 'lucide-react';
 import { routeHref, sectionRoute, STUDIO_LEAD, TEAM_SECTIONS, workspaceHome } from './access.js';
 import { DeskRow, ProfileButton, ReturnLink, teamDescriptions } from './DeskNavigation.jsx';
-import { DEMO_TODAY, DIVISIONS, fmtDate } from './model.js';
+import { DIVISIONS, getAlerts } from './model.js';
+import { Badge } from './ui.jsx';
 import './studio-home.css';
 
 const teamIcons = {
@@ -15,44 +17,32 @@ function TeamIcon({ team }) {
 
 const active = (rows, project) => rows.filter(row => row.projectId === project.id);
 
-const pageDescriptions = {
-  design: { overview: 'Stages and dates from the agreement', contracts: 'Client agreements', tasks: 'Deadlines, owners and follow-up', invoices: 'Dates and reminders', meetings: 'Notes and next steps', requests: 'Questions and replies' },
-  project: { overview: 'Upcoming site work', sites: 'Project locations', vendors: 'Bookings and deliveries', contracts: 'Supplier agreements', reports: 'Drafts and approvals', payments: 'Supplier instalments', requests: 'Questions and confirmations' },
-  production: { workbench: 'Builds and flags', library: 'Reusable specifications', boq: 'Quantities and costs', requests: 'Questions and replies' },
+const pageIcons = {
+  design: { tasks: ListChecks, meetings: NotebookPen, overview: CalendarRange, contracts: FileSignature, invoices: Receipt, requests: MessagesSquare },
+  project: { overview: ClipboardList, sites: MapPin, vendors: CalendarRange, requests: MessagesSquare, reports: FileChartColumnIncreasing, contracts: FileSignature, payments: Wallet },
+  production: { workbench: Hammer, library: Images, boq: ListOrdered, requests: MessagesSquare },
 };
 
-function featuredLinks(team, state, project) {
+function pageContext(team, state, project) {
   if (team === 'design') {
-    const [next] = active(state.tasks, project).filter(task => task.division === team && task.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
-    const [meeting] = active(state.meetings, project).sort((a, b) => b.date.localeCompare(a.date));
-    return [
-      { tab: 'overview', detail: next ? `${project.name} · ${next.title}${next.due < DEMO_TODAY ? ' overdue' : ` due ${fmtDate(next.due)}`}` : `${project.name} · No open deadlines` },
-      meeting ? { tab: 'meetings', title: 'Assign tasks from notes', detail: meeting.title, record: { id: meeting.id, kind: 'meeting' } } : { tab: 'meetings' },
-    ];
+    const taskAlert = getAlerts(state, project.id).find(alert => alert.kind === 'task' && alert.division === team);
+    // New notes are appended, so the newest addition wins a same-day tie.
+    const [meeting] = active(state.meetings, project).reverse().sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      tasks: { status: taskAlert },
+      meetings: { shortcut: meeting && { label: 'Latest note', description: `Latest note: ${meeting.title}`, id: meeting.id, kind: 'meeting' } },
+    };
   }
   if (team === 'project') {
     const [request] = active(state.requests, project).filter(item => item.to === team && item.status === 'open').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
-    return [
-      request ? { tab: 'requests', title: 'Answer a site request', detail: `${project.name} · ${request.title}`, record: { id: request.id, kind: 'request' } } : { tab: 'requests' },
-      { tab: 'vendors', detail: 'Check bookings and deliveries' },
-      { tab: 'reports', detail: 'Draft, submit and review site updates' },
-    ];
+    return { requests: { shortcut: request && { label: 'Reply', description: `Reply to site request: ${request.title}`, id: request.id, kind: 'request' } } };
   }
-  const lines = active(state.boq, project);
-  const flagged = lines.find(line => line.problem && line.status !== 'done');
-  return [
-    { tab: 'library', detail: 'Search by photo or item code' },
-    { tab: 'boq', detail: lines.length ? `${project.name} · ${lines.length} ${lines.length === 1 ? 'build item' : 'build items'}` : `${project.name} · No build items yet` },
-    { tab: 'workbench', detail: flagged ? `${flagged.title} · Issue flagged` : 'Upcoming builds and finish dates' },
-  ];
+  const flagged = active(state.boq, project).filter(line => line.problem && line.status !== 'done').length;
+  return flagged ? { workbench: { status: { label: `${flagged} flagged`, tone: 'amber' } } } : {};
 }
 
 export function TeamHome({ team, state, project, onSettings }) {
-  const titles = Object.fromEntries(TEAM_SECTIONS[team]);
-  const featured = featuredLinks(team, state, project);
-  // An exact page link appears once. A shortcut to a specific record doesn't replace its page.
-  const featuredPages = new Set(featured.filter(link => !link.record).map(link => link.tab));
-  const links = [...featured, ...TEAM_SECTIONS[team].filter(([tab]) => !featuredPages.has(tab)).map(([tab]) => ({ tab }))];
+  const context = pageContext(team, state, project);
   return <div className="forma-home team-home">
     <header className="forma-home-header">
       {state.viewer === STUDIO_LEAD ? <ReturnLink to={workspaceHome()}>Studio Desk</ReturnLink> : <span className="studio-wordmark">Studio Desk</span>}
@@ -60,14 +50,23 @@ export function TeamHome({ team, state, project, onSettings }) {
     </header>
     <div className="team-intro">
       <h1 id="page-title">{DIVISIONS[team].name}</h1>
-      <p>{teamDescriptions[team]}</p>
+      <p>{teamDescriptions[team]} · {project.name}</p>
     </div>
-    <nav className="forma-list team-links" aria-label={`${DIVISIONS[team].name} pages`}>
-      {links.map(({ tab, title, detail, record }) => {
-        const route = sectionRoute(team, tab);
-        const href = routeHref(route.name, { ...route.focus, ...record });
-        return <DeskRow key={href} href={href} title={title || titles[tab]} detail={detail || pageDescriptions[team][tab]}/>;
-      })}
+    <nav className="team-links" aria-label={`${DIVISIONS[team].name} pages`}>
+      <ul className="team-directory" role="list">
+        {TEAM_SECTIONS[team].map(([tab, title]) => {
+          const route = sectionRoute(team, tab);
+          const Icon = pageIcons[team][tab];
+          const { status, shortcut } = context[tab] || {};
+          return <li className="team-directory-item" key={tab}>
+            <DeskRow href={routeHref(route.name, route.focus)} title={title}
+              icon={<Icon className="team-page-icon" size={18} aria-hidden="true"/>}
+              detail={status && <Badge tone={status.tone}>{status.label}</Badge>}/>
+            {shortcut && <a className="team-shortcut" aria-label={shortcut.description}
+              href={routeHref(route.name, { ...route.focus, id: shortcut.id, kind: shortcut.kind })}><span>{shortcut.label}</span></a>}
+          </li>;
+        })}
+      </ul>
     </nav>
   </div>;
 }

@@ -19,14 +19,23 @@
 .team-picker .forma-row strong { font-size: 24px; font-weight: 650; }
 .team-picker .forma-row small { margin-top: 5px; }
 .team-line-icon { width: 56px; height: 56px; stroke: var(--accent); stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
-.team-home { padding-block-start: max(env(safe-area-inset-top), clamp(25px, calc(100dvh - 792px), 52px)); padding-block-end: 30px; }
-.team-intro { margin-block-start: clamp(29px, calc(100dvh - 793px), 51px); }
-.team-intro h1 { font-size: 36px; font-weight: 650; line-height: 1.22; letter-spacing: -.032em; }
-.team-links { margin-block-start: clamp(28px, calc(100dvh - 790px), 54px); border-block-end: 1px solid var(--line); }
-.team-links .forma-row { min-height: 112px; padding: 18px 14px 18px 0; }
-.team-links .forma-row strong { font-size: 20px; }
-.team-links .forma-row small { margin-top: 6px; font-size: 16px; }
+.team-home { width: min(calc(100% - var(--gutter) * 2), 720px); padding-block-start: max(env(safe-area-inset-top), clamp(16px, 3.2dvh, 40px)); padding-block-end: 20px; }
+.team-intro { margin-block-start: clamp(10px, 2.3dvh, 24px); overflow-wrap: anywhere; }
+.team-intro h1 { font-size: clamp(30px, 8vw, 38px); font-weight: 650; line-height: 1.18; letter-spacing: -.032em; }
+.team-intro p { margin-top: 5px; font-size: 14px; }
+.team-links { margin-block-start: clamp(15px, 2.8dvh, 24px); }
+.team-directory { display: grid; column-gap: 24px; list-style: none; margin: 0; padding: 0; }
+.team-directory-item { display: flex; align-items: center; gap: 6px; min-width: 0; border-bottom: 1px solid var(--line); }
+.team-directory-item:first-child { border-top: 1px solid var(--line); }
+.team-directory-item .forma-row { flex: 1; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; min-width: 0; min-height: clamp(46px, 6.8dvh, 56px); padding: 7px 4px; border: 0; }
+.team-directory-item .forma-row-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.team-directory-item .forma-row-copy small { margin: 0; }
+.team-page-icon { stroke-width: 1.7; color: var(--accent); }
+.team-shortcut { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 45%; padding-inline: 2px; color: var(--accent); font-size: 13px; font-weight: 650; text-decoration: none; text-align: center; }
+.team-shortcut span { border-radius: 999px; padding: 4px 8px; background: var(--accent-soft); line-height: 1.3; overflow-wrap: anywhere; }
+.team-shortcut:hover span { background: var(--accent-fill-hover); }
 @media (min-width: 741px) {
   .studio-intro h1 { font-size: 34px; }
-  .team-intro h1 { font-size: 40px; }
+  .team-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-directory-item:nth-child(2) { border-top: 1px solid var(--line); }
 }
