@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, sectionRoute, STUDIO_LEAD, TEAM_MEMBERS, TEAM_SECTIONS, teamFor, teamSection, visibleRecord, visibleWorkspace, workspaceHome } from '../src/access.js';
+import { applyWorkspaceUpdate, bottomNavigation, homeFor, isDemoPersona, routeFor, routeHref, sectionRoute, STUDIO_LEAD, TEAM_MEMBERS, TEAM_SECTIONS, teamFor, teamSection, visibleRecord, visibleWorkspace, workspaceContext, workspaceHome } from '../src/access.js';
 import { initialState } from '../src/data.js';
 import { buildIcs, calendarEvents, designMilestones, getAlerts, notificationRecipients } from '../src/model.js';
 
@@ -23,7 +23,7 @@ test('the lead starts at the three-workspace Home and each team persona starts a
   }
 });
 
-test('each tile links to a work page, without replacing legacy pages or record links', () => {
+test('the team page directories retain all work pages, legacy routes and record links', () => {
   const expected = { design: 6, project: 7, production: 4 };
   for (const [team, sections] of Object.entries(TEAM_SECTIONS)) {
     const tiles = sections.map(([tab]) => sectionRoute(team, tab));
@@ -38,6 +38,33 @@ test('each tile links to a work page, without replacing legacy pages or record l
     ['Alya', { name: 'production', focus: { item: 'chair-001' } }],
     ['Dimas', { name: 'project', focus: { tab: 'reports', id: 'report-51' } }],
   ]) assert.equal(routeFor(viewer, route), route);
+});
+
+test('bottom navigation keeps the lead in the active team context without changing old deep links', () => {
+  assert.deepEqual(bottomNavigation(STUDIO_LEAD, homeFor(STUDIO_LEAD)), []);
+  for (const team of Object.keys(TEAM_SECTIONS)) {
+    const home = workspaceHome(team);
+    const nav = bottomNavigation(STUDIO_LEAD, home);
+    assert.deepEqual(nav.map(item => item.label), ['Schedule', 'Team', 'Inbox']);
+    assert.deepEqual(nav.map(item => item.href), [`#calendar?from=${team}`, `#teams?from=${team}`, `#inbox?from=${team}`]);
+    const onSchedule = bottomNavigation(STUDIO_LEAD, { name: 'calendar', focus: { from: team } });
+    assert.deepEqual(onSchedule.map(item => item.label), ['Home', 'Schedule', 'Inbox', 'Team']);
+    assert.equal(onSchedule[0].href, `#${team}?tab=home`);
+    assert.deepEqual(onSchedule.filter(item => item.active).map(item => item.label), ['Schedule']);
+    assert.equal(bottomNavigation(STUDIO_LEAD, { name: team, focus: { tab: 'requests', id: 'req-024' } })[2].active, true);
+  }
+});
+
+test('team personas cannot point Team or Inbox at another workspace through a shared route', () => {
+  for (const [viewer, team, other] of [['Maya', 'design', 'project'], ['Dimas', 'project', 'production'], ['Alya', 'production', 'design']]) {
+    for (const name of ['calendar', 'inbox', 'teams']) {
+      const requested = { name, focus: { from: other } };
+      assert.equal(routeFor(viewer, requested), requested);
+      assert.equal(workspaceContext(viewer, requested), team);
+      assert.deepEqual(bottomNavigation(viewer, requested).map(item => item.href), [`#${team}?tab=home`, '#calendar', '#inbox', '#teams']);
+    }
+    assert.deepEqual(bottomNavigation(viewer, { name: other, focus: {} }).map(item => item.href), ['#calendar', '#teams', '#inbox']);
+  }
 });
 
 test('team Home never carries a focused record or lets another team open it', () => {

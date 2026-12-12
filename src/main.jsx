@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ClipboardList, FileText, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, ClipboardList, FileText, Plus, Search, Sparkles, X } from 'lucide-react';
 import './desk.css';
 import Calendar from './Calendar.jsx';
 import Checklist from './Checklist.jsx';
+import { BottomNav, PageDirectory, ProfileButton, ProjectPicker, ReturnLink, teamDescriptions } from './DeskNavigation.jsx';
+import WorkInbox from './Inbox.jsx';
 import Overview from './Overview.jsx';
 import StudioHome, { TeamHome } from './StudioHome.jsx';
 import TeamRequests from './TeamRequests.jsx';
@@ -12,14 +14,14 @@ import Project from './features/Project.jsx';
 import Production from './features/Production.jsx';
 import { Avatar, Badge, Button, Field, FolioHead, Modal, OptionalFields, Panel, SectionHead, cx } from './ui.jsx';
 import { initialState } from './data.js';
-import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, sectionRoute, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace, workspaceHome } from './access.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, sectionRoute, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace, workspaceContext, workspaceHome } from './access.js';
 import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts, notificationRecipients, recipientLabel, statusLabels, uid } from './model.js';
 
 const STORAGE = 'studio-desk-demo-v1';
 const routes = {
-  home: 'Choose a workspace', overview: 'Studio overview', calendar: 'Studio calendar',
+  home: 'Home', overview: 'Studio overview', calendar: 'Schedule', teams: 'Teams', inbox: 'Inbox',
   design: 'Design workroom', project: 'Site delivery', production: 'Past builds',
-  assistant: 'Studio assistant', checklist: 'Demo checklist',
+  assistant: 'Ask JR', checklist: 'Demo checklist',
 };
 const readerTabs = { design: ['contracts', 'tasks', 'invoices', 'meetings', 'requests'], project: ['vendors', 'contracts', 'reports', 'payments', 'requests'], production: ['boq', 'requests'] };
 const kindLabels = { task: 'Task', meeting: 'Meeting minutes', invoice: 'Payment', vendor: 'Vendor schedule', delivery: 'Delivery', contract: 'Contract date', report: 'Weekly report', request: 'Team request', boq: 'Production line' };
@@ -76,7 +78,9 @@ function NewTask({ project, onSave, onClose, division, team, viewer, remindBefor
 }
 
 function Popup({ notice, onDismiss }) {
-  return <div className="toast-slot" role="status" aria-atomic="true">{notice && <div className={cx('toast', notice.simulated && 'toast-notification', notice.simulated && `toast-${notice.tone || 'blue'}`)}>
+  // Confirmations put their main action at the bottom. Keep the temporary popup off that action.
+  const aboveConfirmation = notice?.presentation === 'confirmation' || notice?.label === 'Approval needed';
+  return <div className={cx('toast-slot', aboveConfirmation && 'toast-slot-upper')} role="status" aria-atomic="true">{notice && <div className={cx('toast', notice.simulated && 'toast-notification', notice.simulated && `toast-${notice.tone || 'blue'}`)}>
     <span className="toast-icon" aria-hidden="true">{notice.simulated ? <Bell size={17}/> : <Check size={17}/>}</span>
     <div className="toast-copy">
       {notice.simulated && <p className="toast-label">Simulated notification{notice.label && ` · ${notice.label}`}</p>}
@@ -134,8 +138,9 @@ const assistants = [
   { id: 'requests', title: 'Summarize requests and replies', hint: 'See what’s waiting and what teams decided' },
 ];
 
-function Assistant({ state, project, go, focus }) {
+function Assistant({ state, project, go, focus, onOpen }) {
   const [turn, setTurn] = useState(() => assistants.some(a => a.id === focus.preview) ? focus.preview : '');
+  const [question, setQuestion] = useState(() => focus.preview === 'risks' ? `What needs attention on ${project.name}?` : assistants.find(a => a.id === focus.preview)?.title || '');
   const [draft, setDraft] = useState('');
   const alerts = getAlerts(state, project.id);
   const tasks = state.tasks.filter(t => t.projectId === project.id);
@@ -143,36 +148,64 @@ function Assistant({ state, project, go, focus }) {
   const threads = state.requests.filter(r => r.projectId === project.id);
   const requests = threads.filter(r => r.status === 'open');
   const deliveries = state.deliveries.filter(d => d.projectId === project.id && d.status === 'pending');
+  const topRequest = requests.find(r => r.due);
   function submit(e) {
     e.preventDefault(); const q = draft.trim().toLowerCase(); if (!q) return;
+    setQuestion(draft.trim());
     setTurn(/rfi|rfc|request|repl|thread/.test(q) ? 'requests' : /contract|agreement|start/.test(q) ? 'contract' : /report|summary|draft|week/.test(q) ? 'report' : 'risks');
+    setDraft('');
   }
+  function reviewRequest(r) { go(r.to, { tab: 'requests', id: r.id, kind: 'request' }); }
   return <div className="assistant-layout">
-    <Panel className="assistant-panel"><div className="assistant-title"><span className="assistant-icon"><Sparkles size={23}/></span><div><Badge tone="purple">Phase 3 preview</Badge><h2>Ask about {project.name}</h2><p className="muted">Scripted examples use the sample workspace records. No AI service is connected.</p></div></div>
-      <div className="assistant-choices">{assistants.map(p => <button type="button" key={p.id} onClick={() => { setDraft(p.title); setTurn(p.id); }} aria-pressed={turn === p.id}><strong>{p.title}</strong><span>{p.hint}</span><ArrowUpRight size={15}/></button>)}</div>
-      {turn && <div className="assistant-response" aria-live="polite"><p className="overline"><Sparkles size={14}/> Sample response</p>
-        {turn === 'risks' && <><h3>{alerts.length ? `${alerts.length} items need attention` : 'No items need attention'}</h3><ul>{alerts.slice(0, 5).map(a => <li key={a.id}><strong>{a.title}</strong> — {a.body}</li>)}</ul></>}
-        {turn === 'report' && <><h3>{project.name} · Weekly draft</h3><p>{tasks.filter(t => t.status === 'done').length} of {tasks.length} tasks complete. {requests.length} requests await a reply and {deliveries.length} deliveries await confirmation.</p>{alerts.length > 0 && <p>Next follow-up: {alerts[0].title}. {alerts[0].body}</p>}<Button size="sm" variant="secondary" onClick={() => go('project', { tab: 'reports' })}>Open weekly reports</Button></>}
-        {turn === 'contract' && <><h3>Key dates for {project.name}</h3>{contracts.length ? <ul>{contracts.map(c => <li key={c.id}><strong>{c.title}</strong> — {fmtDate(c.start)} to {fmtDate(c.end, { year: true })}.</li>)}</ul> : <p>No contract dates saved yet.</p>}</>}
-        {turn === 'requests' && <><h3>Request digest</h3><p>{requests.length} waiting for a reply · {threads.length - requests.length} answered</p>{threads.length > 0 && <ul>{[...threads].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 4).map(r => <li key={r.id}>
-          <button type="button" className="text-button" onClick={() => go(r.to, { tab: 'requests', id: r.id, kind: 'request' })}>{r.number} · {r.title}</button> — {r.status === 'open' ? `Waiting on ${r.assignee || DIVISIONS[r.to]?.name}` : `${r.decision === 'confirmed' ? 'Confirmed' : r.decision === 'revision' ? 'Changes requested' : 'Answered'}: ${r.reply?.slice(0, 160) || 'See thread'}`}
+    <FolioHead title={project.name} subtitle="Ask JR · Scripted preview from saved records"/>
+    <div className="assistant-panel">
+      {question && <p className="assistant-question">{question}</p>}
+      {turn && <section className="assistant-response" aria-live="polite" aria-label="Sample response">
+        {turn === 'risks' && <><h2><Sparkles size={18} aria-hidden="true"/>{!alerts.length ? 'No items need attention' : alerts.length === 1 ? 'One item needs attention' : `${alerts.length} items need attention`}</h2>
+          {alerts.slice(0, 5).map(a => <button type="button" className="forma-row assistant-source" key={a.id} onClick={() => onOpen(a)}>
+            <span className="forma-row-copy"><strong>{a.title}</strong><small>{a.body}</small></span><ChevronRight size={17} className="forma-chevron" aria-hidden="true"/>
+          </button>)}
+          {topRequest && <Button className="assistant-review" variant="primary" onClick={() => reviewRequest(topRequest)}>Review request</Button>}
+        </>}
+        {turn === 'report' && <><h2>{project.name} · Weekly draft</h2><p>{tasks.filter(t => t.status === 'done').length} of {tasks.length} tasks complete. {requests.length} requests await a reply and {deliveries.length} deliveries await confirmation.</p>{alerts.length > 0 && <p>Next follow-up: {alerts[0].title}. {alerts[0].body}</p>}<Button size="sm" variant="secondary" onClick={() => go('project', { tab: 'reports' })}>Open weekly reports</Button></>}
+        {turn === 'contract' && <><h2>Key dates for {project.name}</h2>{contracts.length ? <ul>{contracts.map(c => <li key={c.id}><strong>{c.title}</strong> — {fmtDate(c.start)} to {fmtDate(c.end, { year: true })}.</li>)}</ul> : <p>No contract dates saved yet.</p>}</>}
+        {turn === 'requests' && <><h2>Request digest</h2><p>{requests.length} waiting for a reply · {threads.length - requests.length} answered</p>{threads.length > 0 && <ul>{[...threads].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 4).map(r => <li key={r.id}>
+          <button type="button" className="text-button" onClick={() => reviewRequest(r)}>{r.number} · {r.title}</button> — {r.status === 'open' ? `Waiting on ${r.assignee || DIVISIONS[r.to]?.name}` : `${r.decision === 'confirmed' ? 'Confirmed' : r.decision === 'revision' ? 'Changes requested' : 'Answered'}: ${r.reply?.slice(0, 160) || 'See thread'}`}
         </li>)}</ul>}</>}
-      </div>}
+      </section>}
+      <OptionalFields label="Try a sample question">
+        <div className="assistant-choices">{assistants.map(p => <button type="button" key={p.id} onClick={() => { setQuestion(p.title); setTurn(p.id); }} aria-pressed={turn === p.id}><strong>{p.title}</strong><span>{p.hint}</span><ChevronRight size={16} aria-hidden="true"/></button>)}</div>
+      </OptionalFields>
       <form className="assistant-form" onSubmit={submit}><input aria-label="Ask a sample question" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Try: What is due this week?" maxLength={160}/><Button type="submit" variant="primary" icon={ArrowRight} disabled={!draft.trim()}>Preview</Button></form>
-    </Panel>
-    <Panel className="phase-panel"><SectionHead title="What’s planned" eyebrow="Phase 3"/><ul className="phase-items"><li><FileText size={18}/><span><strong>Read contracts</strong><small>Extract key dates and terms for a person to verify.</small></span></li><li><ClipboardList size={18}/><span><strong>Draft reports</strong><small>Summarize updates, blockers and next steps from shared records.</small></span></li><li><Check size={18}/><span><strong>Review before changes</strong><small>No calendar changes, payments or messages are sent automatically by this preview.</small></span></li></ul></Panel>
+    </div>
+    <Panel className="phase-panel"><SectionHead title="What’s planned" eyebrow="Phase 3" subtitle="No AI service is connected in this demo."/><ul className="phase-items"><li><FileText size={18}/><span><strong>Read contracts</strong><small>Extract key dates and terms for a person to verify.</small></span></li><li><ClipboardList size={18}/><span><strong>Draft reports</strong><small>Summarize updates, blockers and next steps from shared records.</small></span></li><li><Check size={18}/><span><strong>Review before changes</strong><small>No calendar changes, payments or messages are sent automatically by this preview.</small></span></li></ul></Panel>
   </div>;
 }
 
-function Settings({ state, onClose, onPersona, onUpdate, onReset }) {
+function Settings({ state, project, context, onProject, onClose, onPersona, onUpdate, onReset, onTool, onPreview }) {
   const [confirm, setConfirm] = useState(false);
+  const lead = state.viewer === STUDIO_LEAD;
+  const scope = lead && context ? { from: context } : {};
+  function closeSamePage(event) { if (event.currentTarget.hash === location.hash) onClose(); }
   return <Modal title="Demo settings" description="Changes stay in this browser. Do not enter live client records." onClose={onClose}>
     <div className="settings-stack">
+      <ProjectPicker projects={state.projects} project={project} onProject={onProject}/>
       <Field label="Acting as" hint="Switch what you can see in this browser demo. This is not a real sign-in or permission system."><select value={state.viewer} onChange={e => onPersona(e.target.value)}>
         <optgroup label="Studio-wide"><option value={STUDIO_LEAD}>{recipientLabel(STUDIO_LEAD)}</option></optgroup>
         {Object.entries(TEAM_MEMBERS).map(([id, names]) => <optgroup key={id} label={`${DIVISIONS[id].name} team`}>{names.map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</optgroup>)}
       </select></Field>
-      {state.viewer === STUDIO_LEAD && <OptionalFields label="Studio settings">
+      <div className="settings-tools" aria-label="Calendar and tools">
+        <a href={routeHref('calendar', scope)} onClick={closeSamePage}>Schedule</a>
+        <button type="button" onClick={() => onTool('search')}>Search records</button>
+        <button type="button" onClick={() => onTool('newtask')}>New task</button>
+        <button type="button" onClick={() => { onClose(); onPreview(); }}>Preview notification</button>
+        {lead && <>
+          <a href={routeHref('overview', scope)} onClick={closeSamePage}>Studio overview</a>
+          <a href={routeHref('checklist', scope)} onClick={closeSamePage}>Demo checklist</a>
+          <a href={routeHref('assistant', scope)} onClick={closeSamePage}>Ask JR</a>
+        </>}
+      </div>
+      {lead && <OptionalFields label="Studio settings">
         <Field label="Default reminder window" hint="The demo uses 15 December 2026 as today. A record can override this window."><select value={state.preferences.remindBefore} onChange={e => { const v = Number(e.target.value); onUpdate(s => { s.preferences.remindBefore = v; }); }}>{[0, 1, 2, 3, 5, 7].map(n => <option key={n} value={n}>{n === 0 ? 'On the due date' : `${n} ${n === 1 ? 'day' : 'days'} before`}</option>)}</select></Field>
         <label className="checkbox-label"><input type="checkbox" checked={state.preferences.invoices} onChange={e => { const v = e.target.checked; onUpdate(s => { s.preferences.invoices = v; }); }}/> Show payment and invoice reminders</label>
         <div className="reset-settings"><p className="muted small">{confirm ? 'Reset your changes in this browser and restore the sample records?' : 'Restore the original example for another walkthrough.'}</p><Button variant={confirm ? 'danger' : 'secondary'} onClick={() => confirm ? onReset() : setConfirm(true)}>{confirm ? 'Confirm reset' : 'Reset demo data'}</Button></div>
@@ -202,16 +235,15 @@ function App() {
   const division = DIVISIONS[route.name];
   const section = teamSection(route.name, route.focus.tab);
   const pageTitle = atTeamHome ? `${division.name} Home`
-    : route.name === 'calendar' && team ? `${DIVISIONS[team].name} calendar`
     : section?.[0] !== teamSection(route.name)?.[0] ? section[1] : routes[route.name];
   // Shared tools keep a way back to the team Home they were opened from. This is not a data filter.
-  const homeTeam = division ? route.name : team || (Object.hasOwn(DIVISIONS, route.focus.from) ? route.focus.from : null);
+  const homeTeam = workspaceContext(state.viewer, route);
   const home = workspaceHome(homeTeam);
-  const homeLabel = homeTeam ? `${DIVISIONS[homeTeam].name} Home` : 'All workspaces';
+  const homeLabel = homeTeam ? `${DIVISIONS[homeTeam].name} Home` : 'Studio Desk';
   const reader = Boolean(route.focus.id && readerTabs[route.name]?.includes(route.focus.tab));
   const scrollToTop = !route.focus.id || (reader && route.focus.tab !== 'boq');
   const back = reader ? sectionRoute(route.name, route.focus.tab) : home;
-  const backLabel = reader ? `Back to ${route.focus.tab === 'requests' ? 'requests' : section[1].toLowerCase()}` : homeLabel;
+  const backLabel = reader ? `Back to ${section[1].toLowerCase()}` : homeLabel;
   const showPopup = useCallback(notice => {
     clearTimeout(timer.current);
     setToast(notice);
@@ -279,7 +311,7 @@ function App() {
   function notify(title) { if (title) showPopup({ title }); }
   function dismissPopup() { clearTimeout(timer.current); setToast(null); }
   function openDialog(name) {
-    dialogOpener.current = document.activeElement;
+    if (!dialogOpener.current?.isConnected) dialogOpener.current = document.activeElement;
     setDialog(name);
   }
   function closeDialog(restoreFocus = true) {
@@ -331,38 +363,48 @@ function App() {
 
   const props = { state: view, project, update, notify, go, focus: route.focus };
   const featureKey = `${state.viewer}/${project.id}/${href}`;
+  const askContext = route.name === 'assistant' || (route.name === 'design' && route.focus.tab === 'meetings' && reader);
+  const headerName = askContext ? 'Ask JR' : division ? teamDescriptions[route.name] : 'JRDS';
+  const selfTitled = ['calendar', 'inbox', 'teams', 'assistant'].includes(route.name);
+  const nativeHeader = route.name === 'design' && (section[0] === 'overview' || (reader && ['contracts', 'meetings'].includes(section[0])))
+    || route.name === 'project' && (section[0] === 'overview' || (reader && section[0] === 'reports'))
+    || route.name === 'production' && ['workbench', 'library'].includes(section[0]);
+  const showContext = route.name !== 'checklist' && !selfTitled && !nativeHeader && route.focus.tab !== 'requests';
 
-  return <div className={cx('app-shell', !atHome && 'app-shell-work')}>
+  return <div className={cx('app-shell', !atHome && 'app-shell-work app-shell-docked', atTeamHome && 'app-shell-team-home')}>
     <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {!atHome && <header className={cx('room-masthead', route.name === 'calendar' && 'room-masthead-wide')}><nav className="room-masthead-inner" aria-label="Return links">
-      <a className="room-return" href={routeHref(back.name, back.focus)}><ArrowLeft size={17} aria-hidden="true"/><span>{backLabel}</span></a>
-      {reader ? <a className="room-return room-home-link" href={routeHref(home.name, home.focus)}>{homeLabel}</a>
-        : <span className="room-wordmark"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/>Studio Desk</span>}
-    </nav></header>}
+    {!atHome && <header className={cx('room-masthead', route.name === 'calendar' && 'room-masthead-wide')}><div className="room-masthead-inner">
+      <a className="room-brand" href={routeHref(home.name, home.focus)} aria-label={homeLabel}><span aria-hidden="true">JR</span>{headerName}</a>
+      <ProfileButton viewer={view.viewer} onClick={openSettings} menu/>
+    </div></header>}
     <main className={cx('app-main', !atHome && 'work-surface', route.name === 'calendar' && 'work-surface-wide')} id="main-content" tabIndex={-1} aria-labelledby="page-title" data-view={route.name}>
-      {atStudioHome ? <StudioHome projects={view.projects} project={project} viewer={view.viewer} onProject={selectProject} onSettings={openSettings}/>
-      : atTeamHome ? <TeamHome key={locationKey} team={route.name} projects={view.projects} project={project} viewer={view.viewer}
-        onProject={selectProject} onSettings={openSettings} onTool={openDialog} onPreview={previewNotification}/>
+      {atStudioHome ? <StudioHome viewer={view.viewer} onSettings={openSettings}/>
+      : atTeamHome ? <TeamHome team={route.name} state={view} project={project} onSettings={openSettings}/>
       : <>
-        {route.name !== 'checklist' && <p className="room-context">
-          {division && <><span>{division.name}</span><i aria-hidden="true"/></>}<span>{project.name}</span>
+        {reader && !nativeHeader && route.focus.tab !== 'requests' && <div className="reader-back"><ReturnLink to={back}>{backLabel}</ReturnLink></div>}
+        {showContext && <p className="room-context">
+          <span>{project.name}</span>
           {route.name === 'overview' && <><i aria-hidden="true"/><span>Handover {fmtDate(project.due, { year: true })}</span></>}
         </p>}
-        {!division && <FolioHead title={pageTitle} action={route.name === 'calendar' && <Button variant="primary" icon={Plus} onClick={() => openDialog('newtask')}>New task</Button>}/>}
+        {!division && !selfTitled && <FolioHead title={pageTitle}/>}
         {route.name === 'overview' && <Overview {...props} onOpen={openRecord} onDone={done} onPreviewNotification={previewNotification}/>}
-        {route.name === 'calendar' && <Calendar key={featureKey} {...props} team={team} onOpen={openRecord}/>}
+        {route.name === 'calendar' && <Calendar key={featureKey} {...props} team={team} onOpen={openRecord} onNewTask={() => openDialog('newtask')}/>}
+        {route.name === 'inbox' && <WorkInbox {...props} team={team} onOpen={openRecord}/>}
+        {route.name === 'teams' && <PageDirectory team={homeTeam} project={project} viewer={view.viewer}/>}
         {division && (route.focus.tab === 'requests' ? <TeamRequests key={featureKey} team={route.name} {...props}/>
           : route.name === 'design' ? <Design key={featureKey} {...props}/>
           : route.name === 'project' ? <Project key={featureKey} {...props} selectProject={selectProject}/>
           : <Production key={featureKey} {...props}/>)}
-        {route.name === 'assistant' && <Assistant key={featureKey} {...props}/>}
+        {route.name === 'assistant' && <Assistant key={featureKey} {...props} onOpen={openRecord}/>}
         {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification} onPersona={openSettings}/>}
+        {reader && nativeHeader && <div className="reader-back reader-back-end"><ReturnLink to={back}>{backLabel}</ReturnLink></div>}
       </>}
     </main>
+    <BottomNav viewer={view.viewer} route={route} atTeamHome={atTeamHome}/>
     {dialog === 'newtask' && <NewTask project={project} viewer={view.viewer} division={homeTeam} team={team} remindBefore={view.preferences.remindBefore} onClose={closeDialog} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${view.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); closeDialog(); }} />}
     {dialog === 'search' && <SearchDialog state={view} onClose={closeDialog} onOpen={openRecord}/>}
     {dialog === 'record' && record && visibleRecord(view, record) && <RecordDialog record={record} state={view} onClose={closeDialog} onGo={openSource} onComplete={done}/>}
-    {dialog === 'settings' && <Settings state={view} onClose={closeDialog} onPersona={switchPersona} onUpdate={update} onReset={() => { if (team) return; setState(initialState()); closeDialog(); go('overview'); notify('Sample workspace restored.'); }}/>}
+    {dialog === 'settings' && <Settings state={view} project={project} context={homeTeam} onProject={selectProject} onClose={closeDialog} onPersona={switchPersona} onUpdate={update} onTool={openDialog} onPreview={previewNotification} onReset={() => { if (team) return; setState(initialState()); closeDialog(); go('overview'); notify('Sample workspace restored.'); }}/>}
     <Popup notice={toast} onDismiss={dismissPopup}/>
   </div>;
 }

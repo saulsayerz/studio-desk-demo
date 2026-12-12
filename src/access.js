@@ -37,7 +37,8 @@ export function routeHref(name, focus = {}) {
 
 export function routeFor(viewer, route) {
   const team = teamFor(viewer);
-  const allowed = team ? [team, 'calendar'] : ['home', 'overview', 'calendar', ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
+  const shared = ['calendar', 'inbox', 'teams'];
+  const allowed = team ? [team, ...shared] : ['home', 'overview', ...shared, ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
   if (!allowed.includes(route.name)) return homeFor(viewer);
   if (Object.hasOwn(TEAM_SECTIONS, route.name) && route.focus.tab === 'home') {
     // A team home is an index, never a record deep link.
@@ -47,6 +48,29 @@ export function routeFor(viewer, route) {
     return { name: route.name, focus: {} };
   }
   return route;
+}
+
+export function workspaceContext(viewer, route) {
+  return teamFor(viewer) || (Object.hasOwn(TEAM_SECTIONS, route.name) ? route.name
+    : Object.hasOwn(TEAM_SECTIONS, route.focus.from) ? route.focus.from : null);
+}
+
+export function bottomNavigation(viewer, requestedRoute) {
+  const route = routeFor(viewer, requestedRoute);
+  if (route.name === 'home') return [];
+  const ownTeam = teamFor(viewer);
+  const team = workspaceContext(viewer, route);
+  const context = !ownTeam && team ? { from: team } : {};
+  const home = workspaceHome(team);
+  const onTeamHome = route.name === team && route.focus.tab === 'home';
+  const section = route.name === 'calendar' ? 'Schedule' : route.name === 'inbox' || (route.focus.tab === 'requests' && route.focus.id) ? 'Inbox'
+    : route.name === 'teams' || route.name === team ? 'Team' : 'Home';
+  const destinations = [
+    ['Home', routeHref(home.name, home.focus)], ['Schedule', routeHref('calendar', context)],
+    ['Inbox', routeHref('inbox', context)], ['Team', routeHref('teams', context)],
+  ];
+  if (onTeamHome) return [destinations[1], destinations[3], destinations[2]].map(([label, href]) => ({ label, href }));
+  return destinations.map(([label, href]) => ({ label, href, active: section === label }));
 }
 
 // These policies model team visibility in this browser demo, not authentication or server security.

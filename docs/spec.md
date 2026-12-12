@@ -89,7 +89,7 @@ These acceptance criteria describe the intended system, not a claim that the pro
 
 ### Demonstrated in this repository
 
-- React/Vite UI with Design, Project, Production, and shared calendar-oriented views.
+- Mobile-first React/Vite UI with Design, Project, Production, and Forma-style bottom navigation. The Team tab links to the existing work pages; Schedule and Inbox use the same scoped source records.
 - Seeded example projects and records; local browser interactions/state persistence.
 - In-app date/attention indicators and activity presentation, plus schedule-conflict logic for sample vendor bookings.
 - Sample contracts, tasks, meeting notes, invoice/payment records, weekly reports, RFI/RFC records, BOQ/build items, and catalogue concepts.

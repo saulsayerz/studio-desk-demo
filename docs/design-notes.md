@@ -1,12 +1,19 @@
 # Studio Desk design references
 
-## Home and work pages
+## Primary reference: Fajar’s Forma
 
-Home is the directory. Studio lead starts with three adjoining navy bays; the chosen team then opens its own navy page grid. Both Homes have the same **Active project** picker. Switching projects there stays on the current Home. Team tools stay folded below the boxes, and the tiles reflow to two columns on phones.
+[Forma — Studio Operations](https://www.figma.com/design/VSxqeVCRF6Q2wgq0oyWUB0/Forma-%E2%80%94-Studio-Operations?node-id=1-1000) is the visual source. The official board shows 24 screens. Individual frame previews were available for the lobby, three team Homes, Ask JR, Schedule, Inbox, Teams, request and reply flow, Design contract, Meeting notes, Past builds, and BOQ. Site, report, production status and confirmation patterns were also read from the board.
 
-Work pages keep the navy canvas from Home. Layered blue sheets, section headers, and fields separate the work without switching to a light palette. A sheet contains real records or a short empty-state explanation. Reading pages have back links to both their list and team Home. Lists keep a clear page-specific action; notes, reminders and specifications can still be expanded in editors. There is no sidebar, drawer, or global action bar.
+| Forma pattern | Studio Desk implementation |
+| --- | --- |
+| Lobby and team Homes | Matched the 390 px layout: ivory canvas (`#fbfbf8`), ink (`#192e28`), fine rules (`#e5e4eb`), green line icons, org names and mint Ask JR (`#e0f2eb`). Team Homes use the prototype’s priority actions and quiet bottom links. |
+| Work shell | JR masthead, ••• tools and white **Home / Schedule / Inbox / Team** bar with mint active state. Team also opens the full work directory so all 17 pages are reachable. Browser and device chrome are not duplicated. |
+| Shared screens | Schedule uses the actual date and project records; Inbox groups records that need a response without storing pop-ups. Ask JR remains scripted. Requests use divided lists, a readable thread, and a one-column compose form on phones. |
+| Work pages with no exact frame | Apply the same typography, dividers, reading order and green actions. Keep real controls for stage generation, site overlaps, deadlines, invoices/payments, sourcing, exports, and optional form details. |
 
-## What transferred from the public references
+The interactive demo keeps its sample records, seven credited [catalogue photos](catalogue-images.md), browser storage key, role preview and existing deep links. It does not substitute Figma’s scenario or sample photos for working data. The profile/••• menu contains **Active project**, **Acting as**, search, quick task entry, and temporary notification previews. Desktop uses a wider reading column and makes room for week spans and production records where helpful.
+
+## Earlier interaction references
 
 | Reference | Applied to Studio Desk |
 | --- | --- |
@@ -17,6 +24,6 @@ Work pages keep the navy canvas from Home. Layered blue sheets, section headers,
 | [FRAMA’s furniture collection](https://framacph.com/collections/furniture) and [Programa’s specifications](https://programa.design/features/product-specifications) | Use photos and captions to browse past builds, then an amount-led ledger to compare quantities. The spec copy form previews the new line cost and estimated finish. |
 | [USWDS Collection](https://designsystem.digital.gov/components/collection/) and [GOV.UK Task list](https://design-system.service.gov.uk/components/task-list/default/) | One clear link per record, with enough context to choose it and written statuses rather than color alone. |
 
-These are layout and interaction references, not bundled assets. Studio Desk uses its own Manrope typography and navy/slate palette. Its seven [reference photos](catalogue-images.md) are credited Pexels photos, not actual client builds.
+These references are not bundled assets. The demo uses the locally bundled Inter typeface and its seven credited Pexels photos, not actual client builds.
 
 See the live [diagram and voice-note checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) for links to the workflows and the boundaries of the demo.

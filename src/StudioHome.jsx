@@ -1,90 +1,86 @@
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown } from 'lucide-react';
-import { routeHref, sectionRoute, STUDIO_LEAD, TEAM_SECTIONS, workspaceHome } from './access.js';
-import { DIVISIONS } from './model.js';
+import { ArrowUp } from 'lucide-react';
+import { routeHref, sectionRoute, STUDIO_LEAD, workspaceHome } from './access.js';
+import { DeskRow, ProfileButton, ReturnLink, teamDescriptions } from './DeskNavigation.jsx';
+import { DEMO_TODAY, DIVISIONS, fmtDate } from './model.js';
 import './studio-home.css';
 
-const entries = {
-  design: { note: 'Client work & design reviews', elevation: 'M21 12h44v39H21z M36 23h43v38H36z' },
-  project: { note: 'Sites, suppliers & reporting', elevation: 'M18 57h65M24 57V35h18V22h18V10h16v47 M31 45h8m11-13h7m10-11h6' },
-  production: { note: 'Builds, quantities & costing', elevation: 'M19 58h63M26 51V20l11-9v39m9 1V20l11-9v39m9 1V20l11-9v39' },
+const teamIcons = {
+  design: 'M7 33V3h42v37H32 M7 17h14V3 M5 44l32-31 8 8-32 31H5z M5 44l8 8 M31 19l8 8',
+  project: 'M5 45h46 M9 45V17L34 4v41 M34 17l14 6v22 M16 45V29h11v16 M16 20l10-5',
+  production: 'M9 7Q28 0 47 7l-5 21H14L9 7z M12 17q16-6 32 0 M14 28h28v6H14z M14 34l-3 14m31-14 3 14 M20 34v10m16-10v10',
 };
 
-const pageNotes = {
-  design: { overview: 'Plan stages from dates', contracts: 'Client agreements', tasks: 'Milestones and follow-ups', invoices: 'Dates and reminders', meetings: 'Notes and next steps', requests: 'Questions and replies' },
-  project: { overview: 'Upcoming site work', sites: 'Project locations', vendors: 'Bookings and deliveries', contracts: 'Supplier agreements', reports: 'Drafts and approvals', payments: 'Supplier instalments', requests: 'Questions and confirmations' },
-  production: { workbench: 'Builds and flags', library: 'Reusable specifications', boq: 'Quantities and costs', requests: 'Questions and replies' },
-};
-
-function HomeMasthead({ viewer, onSettings, showWorkspaceReturn }) {
-  return <header className="lobby-masthead">
-    {showWorkspaceReturn ? <a className="room-return" href={routeHref('home')}><ArrowLeft size={16} aria-hidden="true"/>All workspaces</a>
-      : <div className="studio-wordmark"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/><span>Studio Desk</span></div>}
-    <button type="button" className="lobby-role" aria-label={`Demo settings · ${viewer}`} title="Switch demo role" aria-haspopup="dialog" onClick={onSettings}>
-      <span>{viewer}</span><ChevronDown size={15} aria-hidden="true"/>
-    </button>
-  </header>;
+function TeamIcon({ team }) {
+  return <svg className="team-line-icon" viewBox="0 0 56 56" fill="none" aria-hidden="true" focusable="false"><path d={teamIcons[team]}/></svg>;
 }
 
-function ProjectPicker({ projects, project, onProject, className }) {
-  return <label className={`project-picker ${className}`}><span>Active project</span>
-    <select value={project.id} onChange={event => onProject(event.target.value)}>
-      {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select>
-  </label>;
+const active = (rows, project) => rows.filter(row => row.projectId === project.id);
+
+function priorities(team, state, project) {
+  if (team === 'design') {
+    const [next] = active(state.tasks, project).filter(task => task.division === team && task.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
+    const [meeting] = active(state.meetings, project).sort((a, b) => b.date.localeCompare(a.date));
+    return [
+      ['overview', 'Check deadlines', next ? `${project.name} · ${next.title}${next.due < DEMO_TODAY ? ' overdue' : ` due ${fmtDate(next.due)}`}` : `${project.name} · No open deadlines`],
+      ['meetings', 'Assign tasks from notes', 'Review the meeting notes', meeting?.id, 'meeting'],
+    ];
+  }
+  if (team === 'project') {
+    const [request] = active(state.requests, project).filter(item => item.to === team && item.status === 'open').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+    return [
+      ['requests', 'Answer a site request', `${project.name} · ${request?.title || 'Questions and replies'}`, request?.id],
+      ['vendors', 'Check deliveries', 'Vendor schedule and payments'],
+      ['reports', 'Send a weekly report', 'Update the office on site progress'],
+    ];
+  }
+  const lines = active(state.boq, project);
+  const flagged = lines.find(line => line.problem && line.status !== 'done');
+  return [
+    ['library', 'Find a past build', 'Search by photo or item code'],
+    ['boq', 'Review the BOQ', lines.length ? `${project.name} · ${lines.length} ${lines.length === 1 ? 'build item' : 'build items'}` : `${project.name} · No build items yet`],
+    ['workbench', 'Check production dates', flagged ? `${flagged.title} · Issue flagged` : 'Upcoming builds and finish dates'],
+  ];
 }
 
-export function TeamHome({ team, projects, project, viewer, onProject, onSettings, onTool, onPreview }) {
-  const lead = viewer === STUDIO_LEAD;
-  const toolFocus = lead ? { from: team } : {};
-  return <div className="studio-lobby team-lobby">
-    <HomeMasthead viewer={viewer} onSettings={onSettings} showWorkspaceReturn={lead}/>
-    <div className="team-home-intro">
-      <h1 id="page-title">{DIVISIONS[team].name} <span>Home</span></h1>
-      <ProjectPicker className="team-project-picker" projects={projects} project={project} onProject={onProject}/>
+export function TeamHome({ team, state, project, onSettings }) {
+  return <div className="forma-home team-home">
+    <header className="forma-home-header">
+      {state.viewer === STUDIO_LEAD ? <ReturnLink to={workspaceHome()}>Studio Desk</ReturnLink> : <span className="studio-wordmark">Studio Desk</span>}
+      <ProfileButton viewer={state.viewer} onClick={onSettings} menu/>
+    </header>
+    <div className="team-intro">
+      <h1 id="page-title">{DIVISIONS[team].name}</h1>
+      <p>{teamDescriptions[team]}</p>
     </div>
-    <nav className={`team-tiles team-tiles-${team}`} aria-label={`${DIVISIONS[team].name} pages`}>
-      {TEAM_SECTIONS[team].map(([id, label]) => {
-        const route = sectionRoute(team, id);
-        return <a key={id} className="team-tile" href={routeHref(route.name, route.focus)} aria-labelledby={`tile-${id}`} aria-describedby={`tile-${id}-note`}>
-          <ArrowRight size={19} className="tile-arrow" aria-hidden="true"/>
-          <span className="tile-copy"><strong id={`tile-${id}`}>{label}</strong><small id={`tile-${id}-note`}>{pageNotes[team][id]}</small></span>
-        </a>;
+    <nav className="forma-list team-priorities" aria-label={`${DIVISIONS[team].name} priorities`}>
+      {priorities(team, state, project).map(([tab, title, detail, id, kind = 'request']) => {
+        const route = sectionRoute(team, tab);
+        return <DeskRow key={tab} href={routeHref(route.name, { ...route.focus, ...(id && { id, kind }) })} title={title} detail={detail}/>;
       })}
     </nav>
-    <details className="home-tools">
-      <summary><CalendarDays size={18} aria-hidden="true"/><span>Calendar and tools</span><ChevronDown size={16} aria-hidden="true"/></summary>
-      <div className="home-tool-links">
-        <a href={routeHref('calendar', toolFocus)}>Calendar</a>
-        <button type="button" onClick={() => onTool('search')}>Search records</button>
-        <button type="button" onClick={() => onTool('newtask')}>New task</button>
-        <button type="button" onClick={onPreview}>Preview notification</button>
-        {lead && <>
-          <a href={routeHref('overview', toolFocus)}>Studio overview</a>
-          <a href={routeHref('checklist', toolFocus)}>Demo checklist</a>
-          <a href={routeHref('assistant', toolFocus)}>Assistant preview</a>
-        </>}
-      </div>
-    </details>
   </div>;
 }
 
-export default function StudioHome({ projects, project, viewer, onProject, onSettings }) {
-  return <div className="studio-lobby">
-    <HomeMasthead viewer={viewer} onSettings={onSettings}/>
-    <div className="lobby-intro">
-      <h1 id="page-title">Choose a workspace</h1>
-      <ProjectPicker className="lobby-project" projects={projects} project={project} onProject={onProject}/>
+export default function StudioHome({ viewer, onSettings }) {
+  return <div className="forma-home studio-home">
+    <header className="forma-home-header">
+      <span className="studio-wordmark">Studio Desk</span><ProfileButton viewer={viewer} onClick={onSettings}/>
+    </header>
+    <div className="studio-intro">
+      <h1 id="page-title">Good morning, Putu</h1>
+      <p>Choose a team</p>
     </div>
-    <nav className="studio-bays" aria-label="Team workspaces">
-      {Object.entries(entries).map(([id, { note, elevation }]) => {
-        const route = workspaceHome(id);
-        return <a className={`studio-bay bay-${id}`} href={routeHref(route.name, route.focus)} key={id}
-          aria-labelledby={`bay-${id}`} aria-describedby={`bay-${id}-note`}>
-          <svg className="bay-elevation" aria-hidden="true" focusable="false" viewBox="0 0 100 72" fill="none"><path d={elevation} vectorEffect="non-scaling-stroke"/></svg>
-          <div className="bay-copy"><span className="bay-name" id={`bay-${id}`}>{DIVISIONS[id].name}</span><span className="bay-note" id={`bay-${id}-note`}>{note}</span></div>
-          <ArrowRight className="bay-arrow" size={25} aria-hidden="true"/>
-        </a>;
+    <nav className="forma-list team-picker" aria-label="Team workspaces">
+      {Object.entries(teamDescriptions).map(([team, description]) => {
+        const route = workspaceHome(team);
+        return <DeskRow key={team} href={routeHref(route.name, route.focus)} title={DIVISIONS[team].name} detail={description} icon={<TeamIcon team={team}/>}/>;
       })}
     </nav>
+    <div className="studio-ask">
+      <a className="ask-jr" href={routeHref('assistant', { preview: 'risks' })}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5c1.1 3.6 2.9 5.4 6.5 6.5C10.9 9.1 9.1 10.9 8 14.5 6.9 10.9 5.1 9.1 1.5 8 5.1 6.9 6.9 5.1 8 1.5Z"/></svg>
+        <span>Ask JR about your work</span><ArrowUp size={21} aria-hidden="true"/>
+      </a>
+    </div>
   </div>;
 }

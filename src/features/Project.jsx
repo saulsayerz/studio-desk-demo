@@ -1,8 +1,8 @@
-import { useId, useState } from 'react';
-import { Check, ChevronRight, CircleAlert, Plus, Send } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, ChevronDown, ChevronRight, CircleAlert, Plus, Send } from 'lucide-react';
 import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { Button, Field, FolioHead, Modal, OptionalFields, Sheet, cx } from '../ui.jsx';
-import { addDays, currency, dateParts, daysBetween, DEMO_TODAY, fmtDate, getAlerts, paymentWaitsForDelivery, REVIEWERS, statusLabels, uid, vendorConflicts } from '../model.js';
+import { Button, Field, FolioHead, Modal, OptionalFields, Sheet } from '../ui.jsx';
+import { addDays, currency, daysBetween, DEMO_TODAY, fmtDate, getAlerts, paymentWaitsForDelivery, REVIEWERS, statusLabels, uid, vendorConflicts, weekStart } from '../model.js';
 import './project.css';
 
 const byDate = (a, b) => (a || '').localeCompare(b || '');
@@ -22,29 +22,41 @@ function Dates({ start, end, year = false, compact = false }) {
 
 function TextLink({ href, children }) {
   return <a className="project-text-link" href={href}>
-    {children}<ChevronRight size={16} aria-hidden="true"/>
+    {children}<ChevronRight className="forma-chevron" size={16} aria-hidden="true"/>
   </a>;
 }
 
-function LogSection({ className, ...props }) {
-  return <Sheet className={cx('project-log-section', className)} {...props}/>;
+function ActionLink({ children, ...props }) {
+  return <a className="button button-primary button-md project-wide-action" {...props}>{children}</a>;
 }
 
-function RegisterRow({ href, onClick, date, title, detail, status, tone, preview, value, conflict }) {
+function LogSection(props) {
+  return <Sheet className="project-log-section" {...props}/>;
+}
+
+function Status({ tone, children }) {
+  return <span className="project-status" data-tone={tone}>{children}</span>;
+}
+
+function RegisterRow({ href, onClick, date, title, detail, status, tone, preview, value }) {
   const id = useId();
+  const hasDetail = Boolean(value || detail);
+  const hasMeta = Boolean(date || status);
   const content = <>
-    {date && <span className="project-register-date" id={`${id}-date`}>{date}</span>}
-    <span className="project-register-copy">
+    <span className="forma-row-copy project-register-copy">
       <strong id={id}>{title}</strong>
-      {value && <span className="project-register-value">{value}</span>}
-      {detail && <span className="project-register-detail">{detail}</span>}
-      {preview && <span className="project-register-preview">{preview}</span>}
-      {status && <span className="project-register-status" data-tone={tone} id={`${id}-status`}>{status}</span>}
+      {hasDetail && <small id={`${id}-detail`}>
+        {value && <span className="project-register-value">{value}</span>}{value && detail && ' · '}{detail}
+      </small>}
+      {preview && <small className="project-register-preview">{preview}</small>}
+      {hasMeta && <small className="project-register-meta" id={`${id}-meta`}>
+        {date}{date && status && ' · '}{status && <Status tone={tone}>{status}</Status>}
+      </small>}
     </span>
-    <ChevronRight className="project-register-arrow" size={18} aria-hidden="true"/>
+    <ChevronRight className="forma-chevron" size={18} aria-hidden="true"/>
   </>;
-  const props = { className: cx('project-register-row', conflict && 'project-conflict-row'), 'data-dated': Boolean(date),
-    'aria-labelledby': id, 'aria-describedby': [date && `${id}-date`, status && `${id}-status`].filter(Boolean).join(' ') || undefined };
+  const props = { className: 'forma-row project-register-row', 'aria-labelledby': id,
+    'aria-describedby': [hasDetail && `${id}-detail`, hasMeta && `${id}-meta`].filter(Boolean).join(' ') || undefined };
   return <li>{href ? <a {...props} href={href}>{content}</a> : <button {...props} type="button" onClick={onClick}>{content}</button>}</li>;
 }
 
@@ -53,10 +65,10 @@ function Facts({ items }) {
 }
 
 function RecordFrame({ title, subtitle, children }) {
-  return <Sheet as="article" className="project-record sheet-pad" aria-labelledby="page-title">
+  return <article className="project-record" aria-labelledby="page-title">
     <FolioHead title={title} subtitle={subtitle}/>
     {children}
-  </Sheet>;
+  </article>;
 }
 
 function EmptyLine({ children }) {
@@ -64,21 +76,21 @@ function EmptyLine({ children }) {
 }
 
 function deliveryStatus(delivery) {
-  if (delivery.status !== 'pending') return { status: statusLabel(delivery.status) };
+  if (delivery.status !== 'pending') return { status: statusLabel(delivery.status), tone: 'positive' };
   const days = daysBetween(DEMO_TODAY, delivery.due);
   if (days < 0) return { status: 'Overdue · not confirmed', tone: 'red' };
   if (days === 0) return { status: 'Due today · not confirmed', tone: 'amber' };
-  if (days <= (delivery.reminderDays ?? 3)) return { status: `Confirm delivery · due in ${days}d`, tone: 'amber' };
+  if (days <= (delivery.reminderDays ?? 3)) return { status: `Due in ${days} ${days === 1 ? 'day' : 'days'} · not confirmed`, tone: 'amber' };
   return { status: 'Not confirmed' };
 }
 
 function paymentStatus(state, invoice) {
-  if (invoice.status === 'paid') return { status: 'Paid' };
+  if (invoice.status === 'paid') return { status: 'Paid', tone: 'positive' };
   if (paymentWaitsForDelivery(state, invoice)) return { status: 'Waiting for delivery confirmation', waiting: true };
   const days = daysBetween(DEMO_TODAY, invoice.due);
-  if (days < 0) return { status: `${Math.abs(days)}d overdue`, tone: 'red' };
+  if (days < 0) return { status: `${Math.abs(days)} ${days === -1 ? 'day' : 'days'} overdue`, tone: 'red' };
   if (days === 0) return { status: 'Due today', tone: 'amber' };
-  if (days <= (invoice.reminderDays ?? state.preferences?.remindBefore ?? 3)) return { status: `Due in ${days}d`, tone: 'amber' };
+  if (days <= (invoice.reminderDays ?? state.preferences?.remindBefore ?? 3)) return { status: `Due in ${days} ${days === 1 ? 'day' : 'days'}`, tone: 'amber' };
   return { status: 'Pending' };
 }
 
@@ -87,7 +99,7 @@ function ConflictRow({ conflict }) {
   const { a, b, date, location } = conflict;
   return <RegisterRow href={projectHref('vendors', b.id, 'vendor')}
     date={<Dates start={date} end={overlapEnd(conflict)} compact/>} title={`${location} booking conflict`}
-    detail={`${a.vendor} overlaps ${b.vendor}`} status="Review overlap" tone="amber" conflict/>;
+    detail={`${a.vendor} overlaps ${b.vendor}`} status="Review overlap" tone="amber"/>;
 }
 
 function scheduleItems(vendors, deliveries) {
@@ -108,47 +120,74 @@ function ScheduleRows({ items }) {
 function ReportRow({ report, canApprove }) {
   return <RegisterRow href={projectHref('reports', report.id)} date={<Dates start={report.date} year/>} title={report.title}
     detail={[`${report.progress}% progress`, report.reviewedBy && `Approved by ${report.reviewedBy}`].filter(Boolean).join(' · ')}
-    preview={report.summary} status={reportStatus(report)} tone={canApprove && report.reviewStatus === 'pending' ? 'amber' : report.reviewStatus === 'approved' ? 'blue' : undefined}/>;
+    preview={report.summary} status={reportStatus(report)} tone={canApprove && report.reviewStatus === 'pending' ? 'amber' : report.reviewStatus === 'approved' ? 'positive' : undefined}/>;
 }
 
-function SiteDaybook({ state, project, schedule, conflicts, latestReport, requests, canApprove }) {
+function SiteDaybook({ state, project, schedule, conflicts, latestReport, requests, contracts, invoices }) {
   const through = addDays(DEMO_TODAY, 6);
   const nearTerm = schedule.filter(({ record, date, end }) => end >= DEMO_TODAY && date <= through && !['done', 'delivered'].includes(record.status));
   const upcomingConflicts = conflicts.filter(conflict => conflict.date <= through && overlapEnd(conflict) >= DEMO_TODAY);
-  const alerts = getAlerts(state, project.id).filter(alert => alert.division === 'project' && ['delivery', 'invoice', 'contract', 'request'].includes(alert.kind));
-  const toRow = alert => <RegisterRow key={alert.id} href={projectHref(alert.tab, alert.itemId, alert.kind)} date={<Dates start={alert.date}/>}
-    title={alert.title} detail={alert.body} status={alert.label} tone={alert.tone}/>;
-  const followUps = [
-    ...alerts.filter(alert => alert.urgent === 0).map(toRow),
-    ...upcomingConflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>),
-    ...alerts.filter(alert => alert.urgent !== 0 && alert.kind === 'delivery').map(toRow),
-    ...alerts.filter(alert => alert.urgent !== 0 && alert.kind !== 'delivery').map(toRow),
-  ];
+  const delivery = schedule.find(item => item.kind === 'delivery' && item.record.status === 'pending')?.record;
+  const days = daysBetween(DEMO_TODAY, delivery?.due);
+  const deliveryLabel = days < 0 ? 'Delivery overdue' : days === 0 ? 'Delivery today' : Number.isFinite(days) ? `Delivery in ${days} ${days === 1 ? 'day' : 'days'}` : 'Supplier delivery';
+  const contract = [...contracts].filter(item => item.status === 'active').sort((a, b) => byDate(a.end, b.end))[0];
+  const nextPayment = [...invoices].filter(item => item.status === 'pending').sort((a, b) => byDate(a.due, b.due))[0];
+  const lastPayment = [...invoices].filter(item => item.status === 'paid').sort((a, b) => byDate(b.due, a.due))[0];
+  const sitePayments = [lastPayment, nextPayment].filter(Boolean);
+  const alerts = getAlerts(state, project.id).filter(alert => alert.division === 'project'
+    && ['delivery', 'invoice', 'contract', 'request'].includes(alert.kind) && alert.itemId !== delivery?.id);
   const incoming = requests.filter(request => request.to === 'project' && request.status === 'open').length;
   const waiting = requests.filter(request => request.from === 'project' && request.status === 'open').length;
+  const requestsHint = useId();
 
-  return <>
-    <FolioHead title="Site delivery" subtitle={[`${dateParts(DEMO_TODAY, { weekday: 'short' })} ${fmtDate(DEMO_TODAY, { year: true })}`, project.location].filter(Boolean).join(' · ')}/>
-    {followUps.length > 0 && <LogSection title="Needs attention" className="project-attention" meta={`${followUps.length} ${followUps.length === 1 ? 'follow-up' : 'follow-ups'}`}>
-      <ul className="project-register">{followUps.slice(0, 2)}</ul>
-      {followUps.length > 2 && <details className="project-disclosure"><summary>Show {followUps.length - 2} more follow-ups</summary><ul className="project-register">{followUps.slice(2)}</ul></details>}
-    </LogSection>}
-    <LogSection title="Next 7 days" meta={<Dates start={DEMO_TODAY} end={through} compact/>} action={<TextLink href={projectHref('vendors')}>Vendor schedule</TextLink>}>
-      {nearTerm.length ? <ScheduleRows items={nearTerm}/> : <EmptyLine>No work windows or deliveries booked in the next seven days.</EmptyLine>}
-    </LogSection>
-    <div className="project-daybook-bottom">
-      <LogSection title="Latest report" action={<TextLink href={projectHref('reports')}>Weekly reports</TextLink>}>
-        {latestReport ? <ul className="project-register"><ReportRow report={latestReport} canApprove={canApprove}/></ul> : <EmptyLine>No weekly report yet. Create a draft from the site records in Weekly reports.</EmptyLine>}
-      </LogSection>
-      <LogSection title="Team requests">
-        <ul className="project-register"><RegisterRow href={projectHref('requests')} title="RFI / RFC" detail={`${incoming} needing our reply · ${waiting} waiting on another team`}/></ul>
-      </LogSection>
+  return <div className="project-site">
+    <FolioHead title={`${project.name} site`} subtitle={[project.location, contract?.end && `Contract ends ${fmtDate(contract.end)}`].filter(Boolean).join(' · ')}/>
+    {delivery && <section className="project-delivery-highlight">
+      <p className="project-delivery-label"><Status tone={days < 0 ? 'red' : 'positive'}>{deliveryLabel}</Status></p>
+      <h2>{delivery.title}</h2>
+      <p className="muted"><Dates start={delivery.due}/>{delivery.vendor && ` · ${delivery.vendor}`}</p>
+      <ActionLink href={projectHref('vendors', delivery.id, 'delivery')}>Review delivery</ActionLink>
+    </section>}
+    <ul className="project-register project-site-register">
+      {sitePayments.map(invoice => {
+        const waits = paymentWaitsForDelivery(state, invoice) && invoice.status !== 'paid';
+        return <RegisterRow key={invoice.id} href={projectHref('payments', invoice.id, 'invoice')}
+          title={`${invoice.title} · ${waits ? 'On receipt' : statusLabel(invoice.status)}`}
+          value={currency(invoice.amount)} detail={waits ? 'Verify delivery first' : `${invoice.status === 'paid' ? '' : 'Due '}${fmtDate(invoice.due)}`}/>;
+      })}
+      <RegisterRow href={projectHref('reports', latestReport?.id)} title="Weekly site report"
+        detail={latestReport ? `Week of ${fmtDate(weekStart(latestReport.date))} · ${reportStatus(latestReport)}` : 'Create a draft from the site records'}/>
+    </ul>
+    <div className="project-site-contact">
+      <ActionLink href={projectHref('requests')} aria-describedby={requestsHint}>Ask the site team</ActionLink>
+      <span className="sr-only" id={requestsHint}>RFI / RFC: {incoming} needing our reply · {waiting} waiting on another team</span>
     </div>
-  </>;
+    <details className="project-more project-site-more">
+      <summary><span>Schedule and follow-ups{upcomingConflicts.length > 0 && <small>{upcomingConflicts.length} {upcomingConflicts.length === 1 ? 'booking conflict' : 'booking conflicts'}</small>}</span><ChevronDown className="forma-chevron" size={16} aria-hidden="true"/></summary>
+      <div className="project-site-log">
+        {(upcomingConflicts.length > 0 || alerts.length > 0) && <LogSection title="Needs attention">
+          <ul className="project-register">
+            {upcomingConflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>)}
+            {alerts.map(alert => <RegisterRow key={alert.id} href={projectHref(alert.tab, alert.itemId, alert.kind)} date={<Dates start={alert.date}/>}
+              title={alert.title} detail={alert.body} status={alert.label} tone={alert.tone}/>)}
+          </ul>
+        </LogSection>}
+        <LogSection title="Next 7 days" meta={<Dates start={DEMO_TODAY} end={through} compact/>} action={<TextLink href={projectHref('vendors')}>Vendor schedule</TextLink>}>
+          {nearTerm.length ? <ScheduleRows items={nearTerm}/> : <EmptyLine>No work windows or deliveries booked in the next seven days.</EmptyLine>}
+        </LogSection>
+        <nav className="project-site-links" aria-label="More site records">
+          <TextLink href={projectHref('contracts')}>Contracts</TextLink>
+          <TextLink href={projectHref('payments')}>Payments</TextLink>
+          <TextLink href={projectHref('reports')}>Weekly reports</TextLink>
+        </nav>
+      </div>
+    </details>
+  </div>;
 }
 
 function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) {
   const [filter, setFilter] = useState('all');
+  const filterId = useId();
   if (focus.id) {
     const item = items.find(item => item.record.id === focus.id && (!focus.kind || item.kind === focus.kind));
     if (!item) return <RecordFrame title="Schedule entry unavailable" subtitle="This entry isn't listed for the active site."/>;
@@ -160,7 +199,7 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
     return <RecordFrame title={record.title} subtitle={delivery ? 'Supplier delivery' : relevantConflicts.length ? 'Work window · Schedule conflict' : 'Work window'}>
       <Facts items={[
         ['Supplier', record.vendor], [delivery ? 'Delivery due' : 'Work dates', <Dates start={date} end={end} year/>],
-        ['Status', <span className="project-register-status" data-tone={tone}>{status}</span>], ['Location', record.location], ['Owner', record.owner],
+        ['Status', <Status tone={tone}>{status}</Status>], ['Location', record.location], ['Owner', record.owner],
         ['Reminder', delivery && (record.reminderDays === 0 ? 'On the due date if not confirmed' : `${record.reminderDays ?? 3} days before if not confirmed`)],
       ]}/>
       {record.note && <p className="project-record-note">{record.note}</p>}
@@ -180,42 +219,97 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
   }
 
   const shown = items.filter(item => filter === 'all' || item.kind === filter);
-  const addingWindow = filter === 'vendor';
   return <>
-    <FolioHead title="Vendor schedule" subtitle="Book site work and confirm individual supplier deliveries."
-      action={<Button variant="primary" icon={Plus} onClick={() => openEditor(addingWindow ? 'vendor' : 'delivery')}>{addingWindow ? 'Add work window' : 'Add delivery'}</Button>}/>
-    {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts" className="project-attention">
+    <FolioHead title="Vendor schedule" subtitle="Work windows and supplier deliveries."
+      action={<><Button variant={filter === 'vendor' ? 'secondary' : 'primary'} icon={Plus} onClick={() => openEditor('delivery')}>Add delivery</Button>
+        <Button variant={filter === 'vendor' ? 'primary' : 'secondary'} icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button></>}/>
+    <div className="project-filter">
+      <label htmlFor={filterId}>Show</label>
+      <select id={filterId} value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="all">All entries</option><option value="vendor">Work windows</option><option value="delivery">Deliveries</option>
+      </select>
+    </div>
+    {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts">
       <ul className="project-register">{conflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>)}</ul>
     </LogSection>}
-    <LogSection title={filter === 'vendor' ? 'Work windows' : filter === 'delivery' ? 'Supplier deliveries' : 'Schedule entries'} action={<div className="project-register-toolbar">
-      <label className="project-filter"><span>Show</span><select value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="all">All entries</option><option value="vendor">Work windows</option><option value="delivery">Deliveries</option>
-      </select></label>
-      {filter === 'all' && <Button variant="ghost" icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button>}
-    </div>}>
-      {shown.length ? <ScheduleRows items={shown}/> : <EmptyLine>No entries in this view.</EmptyLine>}
-    </LogSection>
+    {shown.length ? <ScheduleRows items={shown}/> : <EmptyLine>No {filter === 'vendor' ? 'work windows' : filter === 'delivery' ? 'deliveries' : 'schedule entries'} for this site.</EmptyLine>}
   </>;
 }
 
-function ReportsPage({ reports, focus, canApprove, newReport, submitReport, approveReport, editReport }) {
+const reportFields = [
+  ['completed', 'Completed', 'What got done on site?'],
+  ['blockers', 'Blocked by', 'What needs a decision or follow-up?'],
+  ['nextWeek', 'Next week', 'What’s planned next?'],
+];
+
+function ReportDraft({ report, project, onSave }) {
+  // Older browser records have a single summary. Keep it editable without requiring a migration.
+  const sections = report.sections || { completed: report.summary };
+  return <div className="project-report-flow">
+    <FolioHead title="Weekly report" subtitle={`${project.name} / Week of ${fmtDate(weekStart(report.date))}`}/>
+    <form className="project-draft-form" onInput={event => event.currentTarget.elements.completed.setCustomValidity('')} onSubmit={event => {
+      const fields = readFields(event);
+      const sections = Object.fromEntries(reportFields.map(([key]) => [key, fields[key].trim()]));
+      const summary = [sections.completed, sections.blockers && `Blocked by: ${sections.blockers}`, sections.nextWeek && `Next week: ${sections.nextWeek}`].filter(Boolean).join('\n\n');
+      if (!summary) {
+        const input = event.currentTarget.elements.completed;
+        input.setCustomValidity('Add an update before saving or submitting.');
+        input.reportValidity();
+        return;
+      }
+      onSave({ title: fields.title.trim() || report.title, progress: Number(fields.progress), summary, sections }, event.nativeEvent.submitter?.value === 'submit');
+    }}>
+      {reportFields.map(([key, label, placeholder]) => <Field key={key} label={label}>
+        <textarea name={key} rows={2} defaultValue={sections[key] || ''} placeholder={placeholder}/>
+      </Field>)}
+      <div className="project-draft-settings">
+        <OptionalFields label="Report title and progress">
+          <Field label="Report title" required><input name="title" required defaultValue={report.title}/></Field>
+          <Field label="Progress (%)" required><input name="progress" type="number" min="0" max="100" required defaultValue={report.progress ?? 0}/></Field>
+        </OptionalFields>
+        <Button variant="ghost" type="submit" value="save">Save draft</Button>
+      </div>
+      <Button variant="primary" className="project-wide-action project-submit-report" type="submit" value="submit">Submit report</Button>
+    </form>
+  </div>;
+}
+
+function ReportSubmitted() {
+  const confirmation = useRef(null);
+  useEffect(() => {
+    confirmation.current?.focus();
+    window.scrollTo({ top: 0 });
+  }, []);
+  return <section className="project-report-flow project-report-confirmation" ref={confirmation} tabIndex={-1} aria-labelledby="page-title">
+    <FolioHead title="Report submitted" subtitle="The Studio lead and Project manager can now review your update."/>
+    <span className="project-report-check" aria-hidden="true"><Check size={32}/></span>
+    <ActionLink href={projectHref('reports')}>Done</ActionLink>
+  </section>;
+}
+
+function ReportsPage({ project, reports, focus, canApprove, newReport, saveReport, approveReport }) {
+  const [justSubmitted, setJustSubmitted] = useState(false);
   if (focus.id) {
     const report = reports.find(item => item.id === focus.id);
     if (!report) return <RecordFrame title="Report unavailable" subtitle="This report isn't listed for the active site."/>;
-    const draft = report.status === 'draft';
-    const pending = !draft && report.reviewStatus === 'pending';
+    if (report.status === 'draft') return <ReportDraft report={report} project={project} onSave={(fields, submit) => {
+      saveReport(report, fields, submit);
+      if (submit) setJustSubmitted(true);
+    }}/>;
+    const pending = report.reviewStatus === 'pending';
+    if (pending && justSubmitted) return <ReportSubmitted/>;
     return <RecordFrame title={report.title} subtitle={fmtDate(report.date, { year: true })}>
+      {report.sections ? <div className="project-report-body">
+        {reportFields.map(([key, label]) => report.sections[key] && <section key={key}>
+          <h2>{label}</h2><p className="project-report-text">{report.sections[key]}</p>
+        </section>)}
+      </div> : <p className="project-report-text">{report.summary}</p>}
       <Facts items={[
-        ['Status', reportStatus(report)], ['Progress', `${report.progress}%`],
+        ['Status', <Status tone={report.reviewStatus === 'approved' ? 'positive' : undefined}>{reportStatus(report)}</Status>], ['Progress', `${report.progress}%`],
         ['Submitted by', report.submittedBy], ['Approved by', report.reviewedBy],
       ]}/>
-      <div className="project-report-text"><p>{report.summary}</p></div>
-      {(draft || pending) && <p className="project-review-note">{draft ? 'Submit this draft for review by the Studio lead or Project manager.' : 'Awaiting review by the Studio lead or Project manager.'}</p>}
-      {draft && <div className="project-actions">
-        <Button variant="primary" icon={Send} onClick={() => submitReport(report)}>Submit report</Button>
-        <Button variant="ghost" onClick={() => editReport(report)}>Edit draft</Button>
-      </div>}
-      {pending && canApprove && <div className="project-actions"><Button variant="primary" icon={Check} onClick={() => approveReport(report)}>Approve report</Button></div>}
+      {pending && <p className="project-help">Awaiting review by the Studio lead or Project manager.</p>}
+      {pending && canApprove && <div className="project-actions"><Button variant="primary" className="project-wide-action" icon={Check} onClick={() => approveReport(report)}>Approve report</Button></div>}
     </RecordFrame>;
   }
 
@@ -225,12 +319,12 @@ function ReportsPage({ reports, focus, canApprove, newReport, submitReport, appr
     ['Report history', reports.filter(report => report.status !== 'draft' && report.reviewStatus !== 'pending')],
   ];
   return <>
-    <FolioHead title="Weekly reports" subtitle="Site updates and their review status."
+    <FolioHead title="Weekly reports" subtitle="Site updates, drafts and approvals."
       action={<Button variant="primary" icon={Plus} onClick={newReport}>Create draft</Button>}/>
     {groups.map(([title, rows]) => rows.length > 0 && <LogSection key={title} title={title}>
       <ul className="project-register">{rows.map(report => <ReportRow key={report.id} report={report} canApprove={canApprove}/>)}</ul>
     </LogSection>)}
-    {!reports.length && <LogSection title="Site updates"><EmptyLine>No reports yet. Create a draft from this site’s records.</EmptyLine></LogSection>}
+    {!reports.length && <EmptyLine>No reports yet. Create a draft from this site’s records.</EmptyLine>}
   </>;
 }
 
@@ -248,12 +342,12 @@ function ContractsPage({ contracts, focus, openEditor }) {
     </RecordFrame>;
   }
   return <>
-    <FolioHead title="Project contracts" subtitle="Supplier agreements, references, and expiry dates."
+    <FolioHead title="Contracts" subtitle="Supplier agreements, ordered by expiry date."
       action={<Button variant="primary" icon={Plus} onClick={() => openEditor('contract')}>Add contract</Button>}/>
-    <LogSection title="Agreements by expiry">{contracts.length ? <ul className="project-register">{[...contracts].sort((a, b) => byDate(a.end, b.end)).map(contract =>
-      <RegisterRow key={contract.id} href={projectHref('contracts', contract.id, 'contract')} date={<Dates start={contract.end} year/>}
+    {contracts.length ? <ul className="project-register">{[...contracts].sort((a, b) => byDate(a.end, b.end)).map(contract =>
+      <RegisterRow key={contract.id} href={projectHref('contracts', contract.id, 'contract')} date={<>Expires <Dates start={contract.end} year/></>}
         title={contract.title} detail={[contract.vendor, contract.reference].filter(Boolean).join(' · ')} status={statusLabel(contract.status)}/>
-    )}</ul> : <EmptyLine>No contracts recorded for this site.</EmptyLine>}</LogSection>
+    )}</ul> : <EmptyLine>No contracts recorded for this site.</EmptyLine>}
   </>;
 }
 
@@ -269,14 +363,14 @@ function PaymentsPage({ state, invoices, contracts, deliveries, focus, openEdito
     return <RecordFrame title={invoice.title} subtitle="Supplier instalment">
       <Facts items={[
         ['Amount', currency(invoice.amount)], ['Due date', <Dates start={invoice.due} year/>],
-        ['Status', <span className="project-register-status" data-tone={tone}>{status}</span>], ['Supplier', invoice.vendor || invoice.owner],
+        ['Status', <Status tone={tone}>{status}</Status>], ['Supplier', invoice.vendor || invoice.owner],
         ['Contract', contract && <TextLink href={projectHref('contracts', contract.id, 'contract')}>{contract.title}</TextLink>],
         ['Related delivery', delivery && <TextLink href={projectHref('vendors', delivery.id, 'delivery')}>{delivery.title}</TextLink>],
       ]}/>
-      {waiting && <p className="project-review-note">Payment reminders are paused until the linked delivery is confirmed.</p>}
+      {waiting && <p className="project-help">Payment reminders are paused until the linked delivery is confirmed.</p>}
       {invoice.note && <p className="project-record-note">{invoice.note}</p>}
       <div className="project-actions"><Button variant={paid ? 'secondary' : 'primary'} onClick={() => togglePaid(invoice)}>{paid ? 'Mark pending' : 'Mark paid'}</Button></div>
-      <details className="project-disclosure project-payment-settings"><summary>Reminder settings</summary>
+      <OptionalFields className="project-payment-settings" label="Reminder settings">
         <form className="project-reminder-form" onSubmit={event => {
           event.preventDefault();
           saveReminder(invoice, new FormData(event.currentTarget).get('days'));
@@ -286,29 +380,30 @@ function PaymentsPage({ state, invoices, contracts, deliveries, focus, openEdito
           </Field>
           <Button type="submit">Save reminder</Button>
         </form>
-      </details>
+      </OptionalFields>
     </RecordFrame>;
   }
   const sorted = [...invoices].sort((a, b) => Number(a.status === 'paid') - Number(b.status === 'paid') || byDate(a.due, b.due));
   return <>
-    <FolioHead title="Project payments" subtitle="Supplier instalments, due dates, and delivery-linked reminders."
+    <FolioHead title="Payments" subtitle="Supplier instalments and their due dates."
       action={contracts.length > 0 && <Button variant="primary" icon={Plus} onClick={() => openEditor('payment')}>Add instalment</Button>}/>
     {!contracts.length && <TextLink href={projectHref('contracts')}>Add a contract before creating an instalment</TextLink>}
-    <LogSection title="Instalments">{sorted.length ? <ul className="project-register">{sorted.map(invoice =>
-      <RegisterRow key={invoice.id} href={projectHref('payments', invoice.id, 'invoice')} date={<Dates start={invoice.due} year/>}
+    {sorted.length ? <ul className="project-register">{sorted.map(invoice =>
+      <RegisterRow key={invoice.id} href={projectHref('payments', invoice.id, 'invoice')} date={<>{invoice.status !== 'paid' && 'Due '}<Dates start={invoice.due} year/></>}
         title={invoice.title} value={currency(invoice.amount)} detail={invoice.vendor || invoice.owner} {...paymentStatus(state, invoice)}/>
-    )}</ul> : <EmptyLine>No instalments recorded for this site.</EmptyLine>}</LogSection>
+    )}</ul> : <EmptyLine>No instalments recorded for this site.</EmptyLine>}
   </>;
 }
 
 function SitesPage({ sites, current, selectProject }) {
   return <>
-    <FolioHead title="Sites" subtitle="Open a site to see its schedule, reports, and records."/>
-    <LogSection title="Site directory"><ul className="project-register">{sites.map(site =>
+    <FolioHead title="Sites" subtitle="Choose a site to see its schedule and records."/>
+    <ul className="project-register">{sites.map(site =>
       <RegisterRow key={site.id} title={site.name} detail={[site.location, site.type || site.projectType || 'Interior project', site.client].filter(Boolean).join(' · ')}
-        status={<>{site.id === current && 'Current site · '}Target handover <Dates start={site.targetHandover || site.handover || site.due} year/></>}
+        date={<>Target handover <Dates start={site.targetHandover || site.handover || site.due} year/></>}
+        status={site.id === current && 'Current site'} tone="positive"
         onClick={() => selectProject(site.id, 'project')}/>
-    )}</ul></LogSection>
+    )}</ul>
   </>;
 }
 
@@ -318,7 +413,7 @@ function readFields(event) {
 }
 
 function FormActions({ onClose, label }) {
-  return <div className="project-actions project-form-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary">{label}</Button></div>;
+  return <div className="form-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary">{label}</Button></div>;
 }
 
 function TermsForm({ kind, record, project, vendors, onSave, onClose }) {
@@ -389,25 +484,12 @@ function PaymentForm({ contracts, deliveries, onSave, onClose }) {
       <Field label="Amount (IDR)" required><input name="amount" type="number" min="0" required/></Field>
       <Field label="Due date" required><input name="due" type="date" required defaultValue={addDays(DEMO_TODAY, 14)}/></Field>
     </div>
-    <OptionalFields label="Link a delivery">
+    {deliveries.length > 0 && <OptionalFields label="Link a delivery">
       <Field label="Related delivery" hint="Reminders pause until the delivery is confirmed."><select name="deliveryId" defaultValue="">
         <option value="">No linked delivery</option>{deliveries.map(item => <option key={item.id} value={item.id}>{item.title} · {item.vendor} · {fmtDate(item.due)}</option>)}
       </select></Field>
-    </OptionalFields>
+    </OptionalFields>}
     <FormActions onClose={onClose} label="Add instalment"/>
-  </form>;
-}
-
-function ReportForm({ record, onSave, onClose }) {
-  return <form className="project-form" onSubmit={event => {
-    const { title, progress, summary } = readFields(event);
-    if (!title.trim() || !summary.trim()) return;
-    onSave({ title: title.trim(), progress: Number(progress), summary });
-  }}>
-    <Field label="Report title" required><input name="title" autoFocus required defaultValue={record.title}/></Field>
-    <Field label="Progress (%)" required><input name="progress" type="number" min="0" max="100" required defaultValue={record.progress}/></Field>
-    <Field label="Weekly summary" required><textarea name="summary" rows="6" required defaultValue={record.summary}/></Field>
-    <FormActions onClose={onClose} label="Save draft"/>
   </form>;
 }
 
@@ -416,7 +498,6 @@ const editorInfo = {
   delivery: { noun: 'delivery', collection: 'deliveries', tab: 'vendors', status: 'pending' },
   contract: { noun: 'contract', collection: 'projectContracts', tab: 'contracts', status: 'active' },
   payment: { noun: 'contract instalment', collection: 'invoices', tab: 'payments', status: 'pending' },
-  report: { noun: 'weekly report draft', collection: 'reports', tab: 'reports', status: 'draft' },
 };
 
 export default function Project({ state, project, update, notify, go, focus = {}, selectProject }) {
@@ -443,11 +524,11 @@ export default function Project({ state, project, update, notify, go, focus = {}
     const { collection, tab: nextTab, status, noun } = editorInfo[kind];
     const id = record?.id || uid(kind === 'payment' ? 'invoice' : kind);
     const itemKind = kind === 'payment' ? 'invoice' : kind;
-    const title = record ? (kind === 'report' ? 'Weekly report draft updated' : `${noun[0].toUpperCase()}${noun.slice(1)} updated`) : `${noun[0].toUpperCase()}${noun.slice(1)} added`;
+    const title = `${noun[0].toUpperCase()}${noun.slice(1)} ${record ? 'updated' : 'added'}`;
     update(draft => {
       if (record) {
         const current = findRecord(draft, collection, id);
-        if (current && (kind !== 'report' || current.status === 'draft')) Object.assign(current, fields);
+        if (current) Object.assign(current, fields);
       } else {
         draft[collection].unshift({ id, projectId: project.id, status, ...fields, ...(kind === 'payment' && { division: 'project' }) });
       }
@@ -469,12 +550,16 @@ export default function Project({ state, project, update, notify, go, focus = {}
     go('project', { tab: 'reports', id });
   }
 
-  function submitReport(report) {
+  function saveReport(report, fields, submit) {
     if (report.status !== 'draft') return;
     update(draft => {
       const current = findRecord(draft, 'reports', report.id);
-      if (current?.status === 'draft') Object.assign(current, { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer });
-    }, recordNote('Weekly report submitted', 'report', report.id, 'reports', report.title, { label: 'Approval needed', recipients: REVIEWERS }));
+      if (current?.status !== 'draft') return;
+      Object.assign(current, fields);
+      if (submit) Object.assign(current, { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer });
+    }, submit
+      ? recordNote('Weekly report submitted', 'report', report.id, 'reports', fields.title, { label: 'Approval needed', recipients: REVIEWERS })
+      : recordNote('Weekly report draft updated', 'report', report.id, 'reports', fields.title));
   }
 
   function approveReport(report) {
@@ -514,10 +599,10 @@ export default function Project({ state, project, update, notify, go, focus = {}
   const editorProps = editor && { record: editor.record, onSave: saveEditor, onClose: closeEditor };
   return <div className="project-folio">
     {tab === 'overview' && <SiteDaybook state={state} project={project} schedule={schedule} conflicts={conflicts}
-      latestReport={reports[0]} requests={requests} canApprove={canApprove}/>}
+      latestReport={reports[0]} requests={requests} contracts={contracts} invoices={invoices}/>}
     {tab === 'vendors' && <SchedulePage items={schedule} conflicts={conflicts} focus={focus} openEditor={openEditor} confirmDelivery={confirmDelivery}/>}
-    {tab === 'reports' && <ReportsPage reports={reports} focus={focus} canApprove={canApprove} newReport={newReport}
-      submitReport={submitReport} approveReport={approveReport} editReport={record => openEditor('report', record)}/>}
+    {tab === 'reports' && <ReportsPage project={project} reports={reports} focus={focus} canApprove={canApprove}
+      newReport={newReport} saveReport={saveReport} approveReport={approveReport}/>}
     {tab === 'contracts' && <ContractsPage contracts={contracts} focus={focus} openEditor={openEditor}/>}
     {tab === 'payments' && <PaymentsPage state={state} invoices={invoices} contracts={contracts} deliveries={deliveries} focus={focus}
       openEditor={openEditor} togglePaid={togglePaid} saveReminder={saveReminder}/>}
@@ -526,7 +611,6 @@ export default function Project({ state, project, update, notify, go, focus = {}
       {(editor.kind === 'contract' || editor.kind === 'vendor') && <TermsForm kind={editor.kind} project={project} vendors={vendors} {...editorProps}/>}
       {editor.kind === 'delivery' && <DeliveryForm viewer={state.viewer} vendors={vendors} {...editorProps}/>}
       {editor.kind === 'payment' && <PaymentForm contracts={contracts} deliveries={deliveries} {...editorProps}/>}
-      {editor.kind === 'report' && <ReportForm {...editorProps}/>}
     </Modal>}
   </div>;
 }
