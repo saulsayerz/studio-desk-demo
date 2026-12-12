@@ -90,7 +90,7 @@ export default function Assistant({ state, project, focus, onOpen }) {
 
   return <div className="assistant-layout">
     <p className="assistant-label"><Sparkles size={16} aria-hidden="true"/> AI assistant preview</p>
-    <FolioHead title="Ask JR" subtitle={`${project.name} · ${teamName || 'All teams'}`}/>
+    <FolioHead title="Ask AI" subtitle={`${project.name} · ${teamName || 'All teams'}`}/>
     <p className="assistant-explainer" id="assistant-preview-info">Ask a question or choose an example. Replies are simulated from the records you can see. No live AI is connected.</p>
     <div className="assistant-panel">
       <form className="assistant-form" onSubmit={submit}>

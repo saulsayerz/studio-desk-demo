@@ -35,10 +35,10 @@ const sections = [
     { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch between week and month and open the original record. Under Filters and export, Studio lead can filter all teams; team views and .ics exports show only that team’s dates and shared requests. There is no live sync.', links: [['Studio calendar', '#calendar']] },
     { item: 'Team views and real accounts', detail: 'Acting as opens the chosen role’s Home and scopes its records, search and calendar. Try Maya for Design only, or Studio lead for all three workspaces. It is a browser role preview, not real sign-in, permissions or cross-device sync.', status: 'simulation', links: [['Try Acting as', 'persona']] },
   ] },
-  { title: 'Ask AI · JR assistant', summary: 'Scripted previews, not an AI integration', rows: [
-    { item: 'Reads contracts', detail: 'The preview lists dates from saved contract fields. It does not read or interpret an uploaded agreement.', status: 'preview', links: [['Assistant → Contract dates', '#assistant?preview=contract']] },
-    { item: 'Drafts reports', detail: 'The preview uses rules to summarize sample records. It never submits a report automatically; a person reviews and submits the draft in Project.', status: 'preview', links: [['Assistant → Draft a weekly update', '#assistant?preview=report']] },
-    { item: 'Thread and activity digest', detail: 'See open RFI/RFC items, recorded decisions and recent replies. This pulls from the current project; it does not summarize WhatsApp or use a connected model.', status: 'preview', links: [['Assistant → Request digest', '#assistant?preview=requests']] },
+  { title: 'Ask AI', summary: 'Scripted previews, not an AI integration', rows: [
+    { item: 'Reads contracts', detail: 'The preview lists dates from saved contract fields. It does not read or interpret an uploaded agreement.', status: 'preview', links: [['Ask AI → Contract dates', '#assistant?preview=contract']] },
+    { item: 'Drafts reports', detail: 'The preview uses rules to summarize sample records. It never submits a report automatically; a person reviews and submits the draft in Project.', status: 'preview', links: [['Ask AI → Draft a weekly update', '#assistant?preview=report']] },
+    { item: 'Thread and activity digest', detail: 'See open RFI/RFC items, recorded decisions and recent replies. This pulls from the current project; it does not summarize WhatsApp or use a connected model.', status: 'preview', links: [['Ask AI → Request digest', '#assistant?preview=requests']] },
   ] },
 ];
 
@@ -47,7 +47,7 @@ const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', p
 export default function Checklist({ onPreviewNotification, onPersona }) {
   const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
-    <p className="coverage-intro">Try each Studio Desk workflow below. Choose Design, Project, or Production from <strong>Home</strong> to find its work pages. Use <strong>Schedule</strong> for dates, <strong>Ask AI</strong> for JR’s preview, and the <strong>••• menu</strong> to switch projects or preview a role. Changes stay in this browser.</p>
+    <p className="coverage-intro">Try each Studio Desk workflow below. Choose Design, Project, or Production from <strong>Home</strong> to find its work pages. Use <strong>Schedule</strong> for dates, <strong>Ask AI</strong> for simulated replies, and the <strong>••• menu</strong> to switch projects or preview a role. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }) => <Sheet className="coverage-section" key={title} title={title} meta={summary}>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
         <div className="coverage-copy"><h3>{item}</h3><p>{detail}</p></div>
