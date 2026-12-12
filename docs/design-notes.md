@@ -9,8 +9,8 @@
 
 Studio Desk uses its own layout, type, and palette. Blue is the UI accent and the report color; plum and bronze identify Design and Production on the shared calendar. Amber and red are reserved for warnings and problems. The reference sites' branding, layouts, and screenshots are not bundled with the app.
 
-The opening screen takes its layout from an architectural drawing index: a project title block, three numbered rows, and one set of dividing rules. Warm paper, Fraunces headings and slate-blue details replace the dashboard without requiring artwork. The studio overview, calendar and actions are still reachable once a workspace is open.
+The first revision changed only the opening. The current design uses three adjoining blue bays and keeps tools out of view until a workspace is open. The team entrances lead to different work: a Design agreement and timeline, a Project site daybook, and a Production Workbench. The interiors use a white reading surface, plain Manrope type and ruled lists rather than boxed dashboard panels.
 
-Workspace pages are full-width links in the phone drawer and desktop sidebar, not small tabs within the page. Team views show their sections directly. In the Studio lead view, a page count and chevron show that each team heading expands to reveal links without navigating. Only one team can be expanded at a time. Opening a deep link reveals its team and highlights the page.
+**Pages** opens the same drawer on phone and laptop; there is no fixed rail or global action bar. Team views show their own sections. In the Studio lead view, a page count and chevron show that a team expands in place. Reports and RFI/RFC threads have their own reading pages. Tools remain available, but do not compete with the record being read.
 
 See the live [diagram and voice-note checklist](https://saulsayerz.github.io/studio-desk-demo/#checklist) for links to the workflows and the boundaries of the demo.

@@ -1,6 +1,6 @@
 # Studio Desk
 
-Studio Desk is a lightweight, browser-based demo for Design, Project, and Production teams. It opens with a three-workspace index for the Studio lead. The day-to-day tools for dates, team tasks, supplier coordination, requests, and production records live inside the workspaces.
+Studio Desk is a lightweight, browser-based demo for Design, Project, and Production teams. Studio lead starts with the three teams, not a dashboard. Each opens its own work, with a **Pages** drawer for navigation and tools on phone and laptop.
 
 The repository is a **front-end prototype**, not a production service. **Acting as** previews which records and pages each team sees. It uses sample content and saves changes in the current browser. There is no server, sign-in, enforced permissions, external notification delivery, or connected AI. See [the demo guide](docs/README.md) and [the product requirements](docs/spec.md).
 
@@ -24,4 +24,4 @@ The original client audio is not in the repository. The local timestamped transc
 
 ## Design assets
 
-See the [live product references and design notes](docs/design-notes.md) and the [photo credits](docs/catalogue-images.md). Fraunces and Manrope are bundled with their SIL Open Font License notices.
+See the [live product references and design notes](docs/design-notes.md) and the [photo credits](docs/catalogue-images.md). Manrope is bundled with its SIL Open Font License notice.

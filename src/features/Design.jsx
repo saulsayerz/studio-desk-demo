@@ -1,18 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, ChevronRight, CircleDollarSign, Clock3, FileText, Plus, Sparkles, Users } from 'lucide-react';
-import { Avatar, Badge, Button, Empty, Field, Modal, Panel, SectionHead } from '../ui.jsx';
-import { TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { addDays, currency, daysBetween, DEMO_TODAY, designMilestones, fmtDate, paymentDue, uid } from '../model.js';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { Button, Field, FolioHead, Modal } from '../ui.jsx';
+import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
+import { addDays, currency, daysBetween, DEMO_TODAY, designMilestones, fmtDate, paymentDue, statusLabels, uid } from '../model.js';
 import './design.css';
 
 const isoToday = DEMO_TODAY;
 const blankContract = (project) => ({ title: '', reference: '', start: project?.start || isoToday, end: project?.due || addDays(isoToday, 60), note: '', status: 'active', attachment: '' });
 const designers = TEAM_MEMBERS.design;
 const blankTask = (owner = designers[0]) => ({ title: '', owner, start: isoToday, due: addDays(isoToday, 7), note: '' });
+const blankInvoice = () => ({ title: '', amount: '', due: addDays(isoToday, 14), status: 'pending', milestoneId: '' });
+const meetingDefault = 'Weekly design review';
+const pages = {
+  contracts: { title: 'Client contracts', kind: 'contract', add: 'Add contract', description: 'Agreement dates and references for this project.' },
+  tasks: { title: 'Timeline & tasks', kind: 'task', add: 'Add task', description: 'Milestones and follow-ups, with editable dates and owners.' },
+  meetings: { title: 'Meeting notes', kind: 'meeting', add: 'Add meeting notes', description: 'Client check-ins and the actions agreed in them.' },
+  invoices: { title: 'Invoice reminders', kind: 'invoice', add: 'Add invoice', description: 'Payment due dates, amounts, and milestone links.' },
+};
+const pageHref = tab => routeHref('design', { tab });
+const itemFocus = (tab, id) => ({ tab, id, kind: pages[tab].kind });
+const itemHref = (tab, id) => routeHref('design', itemFocus(tab, id));
+const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
+const isMilestone = task => Boolean(task.milestoneKey || task.contractId);
+const statusText = status => statusLabels[status] || status || 'Not set';
+const actionCount = count => `${count} tracked ${count === 1 ? 'action' : 'actions'}`;
 
-export default function Design({ state, project, update, go, focus }) {
+export default function Design({ state, project, update, go, focus = {} }) {
   const [tab] = teamSection('design', focus.tab);
-  const showSection = tab => go('design', { tab });
+  const page = pages[tab];
+  const reading = Boolean(page && focus.id);
+  const importVersion = useRef(0);
+  const editorOpener = useRef(null);
   const defaultOwner = designers.includes(state.viewer) ? state.viewer : designers[0];
   const [modal, setModal] = useState('');
   const [contractForm, setContractForm] = useState(() => blankContract(project));
@@ -20,37 +38,66 @@ export default function Design({ state, project, update, go, focus }) {
   const [taskDraft, setTaskDraft] = useState(blankTask);
   const [taskEditing, setTaskEditing] = useState(null);
   const [meetingEditing, setMeetingEditing] = useState(null);
-  const [invoiceDraft, setInvoiceDraft] = useState({ title: '', amount: '', due: addDays(isoToday, 14), status: 'pending', milestoneId: '' });
+  const [invoiceDraft, setInvoiceDraft] = useState(blankInvoice);
   const [invoiceEditing, setInvoiceEditing] = useState(null);
   const [minutes, setMinutes] = useState('');
-  const [meetingTitle, setMeetingTitle] = useState('Weekly design review');
+  const [meetingTitle, setMeetingTitle] = useState(meetingDefault);
   const [meetingDate, setMeetingDate] = useState(isoToday);
   const [parsed, setParsed] = useState([]);
   const [importError, setImportError] = useState('');
 
   useEffect(() => {
-    if (!focus?.id) return;
-    document.getElementById(`design-${focus.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [focus?.id, tab]);
+    // Existing record hashes open a reader now, rather than scrolling to a row.
+    if (reading) window.scrollTo({ top: 0 });
+  }, [reading, focus.id, tab]);
 
-  const contracts = (state?.designContracts || []).filter((x) => x.projectId === project?.id);
-  const tasks = (state?.tasks || []).filter((x) => x.projectId === project?.id && x.division === 'design');
-  const invoices = (state?.invoices || []).filter((x) => x.projectId === project?.id && x.division === 'design');
-  const meetings = (state?.meetings || []).filter((x) => x.projectId === project?.id).sort((a, b) => b.date.localeCompare(a.date));
+  const inProject = row => row.projectId === project?.id;
+  const inDesign = row => inProject(row) && row.division === 'design';
+  const contracts = (state.designContracts || []).filter(inProject);
+  const tasks = (state.tasks || []).filter(inDesign).sort(byDue);
+  const invoices = (state.invoices || []).filter(inDesign);
+  const meetings = (state.meetings || []).filter(inProject).sort((a, b) => b.date.localeCompare(a.date));
+  const records = { contracts, tasks, invoices, meetings };
+  const record = reading ? records[tab].find(item => item.id === focus.id) : null;
   const activeContract = contracts.find((x) => x.status === 'active');
-  const milestones = tasks.filter((task) => task.milestoneKey && task.contractId && task.projectId === project?.id);
-  const invoiceDue = (invoice) => paymentDue(state, invoice) || invoice.due;
+  const milestones = tasks.filter(task => task.milestoneKey);
+  const stagesFor = contract => tasks.filter(task => task.contractId === contract.id);
+  const actionsFor = meeting => tasks.filter(task => task.meetingId === meeting.id || task.note === `Added from meeting ${meeting.id}.`);
+  const invoiceDue = invoice => paymentDue({ tasks }, invoice);
   const leadDays = (item) => item.reminderDays != null && Number.isFinite(Number(item.reminderDays)) ? Number(item.reminderDays) : Number(state?.preferences?.remindBefore ?? 3);
-  const isOpen = item => ['todo', 'in-progress', 'pending'].includes(item.status);
-  const isNearDue = item => isOpen(item) && daysBetween(isoToday, item.due) >= 0 && daysBetween(isoToday, item.due) <= leadDays(item);
-  const isOverdue = item => isOpen(item) && daysBetween(isoToday, item.due) < 0;
-  const urgent = [...tasks.filter((x) => isOverdue(x) || isNearDue(x)), ...invoices.filter((x) => x.status === 'pending' && (isOverdue({ ...x, due: invoiceDue(x) }) || isNearDue({ ...x, due: invoiceDue(x) })))];
+  const dueStatus = (item, due = item.due) => {
+    if (!['todo', 'in-progress', 'pending'].includes(item.status)) return '';
+    const days = daysBetween(isoToday, due);
+    if (days < 0) return 'Overdue';
+    if (days === 0) return 'Due today';
+    return days <= leadDays(item) ? 'Due soon' : '';
+  };
+  const reminderText = item => leadDays(item) === 0 ? 'On the due date' : `${leadDays(item)} ${leadDays(item) === 1 ? 'day' : 'days'} before due`;
+
+  const openEditor = name => {
+    editorOpener.current = document.activeElement;
+    setModal(name);
+  };
+  const closeModal = () => {
+    importVersion.current += 1;
+    setModal('');
+    const opener = editorOpener.current;
+    editorOpener.current = null;
+    if (opener && opener !== document.body) requestAnimationFrame(() => {
+      if (opener.isConnected && !document.querySelector('dialog[open]')) opener.focus({ preventScroll: true });
+    });
+  };
+  const openSaved = (tab, id) => {
+    closeModal();
+    if (focus.id !== id || focus.tab !== tab) go('design', itemFocus(tab, id));
+  };
 
   const makeTimeline = (contract = activeContract) => {
     if (!contract) return;
     const stages = designMilestones(contract);
+    if (!stages.length) return;
     update((draft) => {
-      const existing = draft.tasks.filter((t) => t.projectId === project.id && t.division === 'design');
+      const existing = draft.tasks.filter(inDesign);
       for (const stage of stages) {
         const found = existing.find(t => t.milestoneKey === stage.milestoneKey && t.contractId === contract.id)
           || existing.find(t => t.title === stage.title && !t.contractId && (t.customized || t.note?.startsWith('Suggested timeline')));
@@ -60,46 +107,69 @@ export default function Design({ state, project, update, go, focus }) {
         } else draft.tasks.push({ id: uid('task'), projectId: project.id, status: 'todo', division: 'design', note: '', ...stage });
       }
     }, { title: 'Timeline ready', body: 'Milestones use the contract dates and can be adjusted.', division: 'design' });
-    showSection('tasks');
+    go('design', { tab: 'tasks' });
   };
 
-  const openContract = (item) => { setEditing(item?.id || null); setContractForm(item ? { ...item } : blankContract(project)); setModal('contract'); };
+  const openContract = item => {
+    setEditing(item?.id || null);
+    setContractForm(item ? { ...item } : blankContract(project));
+    openEditor('contract');
+  };
   const saveContract = (event) => {
     event.preventDefault();
-    if (!contractForm.title.trim() || !contractForm.start || !contractForm.end) return;
+    if (!contractForm.title.trim() || !contractForm.start || !contractForm.end || contractForm.end < contractForm.start) return;
     const contractId = editing || uid('contract');
     update((draft) => {
-      if (editing) Object.assign(draft.designContracts.find((x) => x.id === editing), contractForm);
-      else draft.designContracts.push({ ...contractForm, id: contractId, projectId: project.id });
+      if (editing) {
+        const contract = draft.designContracts.find(x => x.id === editing && inProject(x));
+        if (contract) Object.assign(contract, contractForm);
+      } else draft.designContracts.push({ ...contractForm, id: contractId, projectId: project.id });
     }, { title: editing ? 'Contract updated' : 'Contract added', body: contractForm.title, division: 'design', kind: 'contract', itemId: contractId, tab: 'contracts' });
-    setModal('');
+    openSaved('contracts', contractId);
   };
   const openTask = (task) => {
     setTaskEditing(task?.id || null);
     setTaskDraft(task ? { title: task.title, owner: task.owner || defaultOwner, start: task.start || task.due, due: task.due, note: task.note || '', reminderDays: task.reminderDays != null && Number.isFinite(Number(task.reminderDays)) ? Number(task.reminderDays) : Number(state?.preferences?.remindBefore ?? 3), status: task.status || 'todo', milestoneKey: task.milestoneKey, contractId: task.contractId } : { ...blankTask(defaultOwner), reminderDays: Number(state?.preferences?.remindBefore ?? 3) });
-    setModal('task');
+    openEditor('task');
   };
   const addTask = (event) => {
-    event.preventDefault(); if (!taskDraft.title.trim() || taskDraft.start > taskDraft.due) return;
+    event.preventDefault();
+    if (!taskDraft.title.trim() || !taskDraft.start || !taskDraft.due || taskDraft.start > taskDraft.due) return;
     const taskId = taskEditing || uid('task');
     update((draft) => {
-      const task = draft.tasks.find(x => x.id === taskEditing);
-      if (task) Object.assign(task, taskDraft, { customized: true });
-      else draft.tasks.push({ ...taskDraft, id: taskId, projectId: project.id, status: 'todo', division: 'design' });
+      if (taskEditing) {
+        const task = draft.tasks.find(x => x.id === taskEditing && inDesign(x));
+        if (task) Object.assign(task, taskDraft, { customized: true });
+      } else draft.tasks.push({ ...taskDraft, id: taskId, projectId: project.id, status: 'todo', division: 'design' });
     }, { title: taskEditing ? 'Task dates and details saved' : 'Task added', body: taskDraft.title, division: 'design', kind: 'task', itemId: taskId, tab: 'tasks' });
-    setTaskDraft(blankTask()); setTaskEditing(null); setModal('');
+    openSaved('tasks', taskId);
   };
   const openInvoice = (invoice) => {
     setInvoiceEditing(invoice?.id || null);
-    setInvoiceDraft(invoice ? { ...invoice, amount: String(invoice.amount ?? ''), milestoneId: invoice.milestoneId || '' } : { title: '', amount: '', due: addDays(isoToday, 14), status: 'pending', milestoneId: '' });
-    setModal('invoice');
+    setInvoiceDraft(invoice ? { ...invoice, amount: String(invoice.amount ?? ''), milestoneId: invoice.milestoneId || '' } : blankInvoice());
+    openEditor('invoice');
   };
   const addInvoice = (event) => {
     event.preventDefault(); if (!invoiceDraft.title.trim() || !invoiceDraft.amount) return;
     const invoiceId = invoiceEditing || uid('invoice');
-    const record = { ...invoiceDraft, milestoneId: invoiceDraft.milestoneId || undefined, id: invoiceId, projectId: project.id, division: 'design', owner: invoiceDraft.owner || defaultOwner, amount: Number(invoiceDraft.amount) };
-    update((draft) => { const existing = draft.invoices.find(x => x.id === invoiceEditing); if (existing) Object.assign(existing, record); else draft.invoices.push(record); }, { title: invoiceEditing ? 'Invoice reminder updated' : 'Invoice reminder added', body: invoiceDraft.title, division: 'design', kind: 'invoice', itemId: invoiceId, tab: 'invoices' });
-    setInvoiceDraft({ title: '', amount: '', due: addDays(isoToday, 14), status: 'pending', milestoneId: '' }); setInvoiceEditing(null); setModal('');
+    const values = { ...invoiceDraft, milestoneId: invoiceDraft.milestoneId || undefined, id: invoiceId, projectId: project.id, division: 'design', owner: invoiceDraft.owner || defaultOwner, amount: Number(invoiceDraft.amount) };
+    update((draft) => {
+      if (invoiceEditing) {
+        const existing = draft.invoices.find(x => x.id === invoiceEditing && inDesign(x));
+        if (existing) Object.assign(existing, values);
+      } else draft.invoices.push(values);
+    }, { title: invoiceEditing ? 'Invoice reminder updated' : 'Invoice reminder added', body: invoiceDraft.title, division: 'design', kind: 'invoice', itemId: invoiceId, tab: 'invoices' });
+    openSaved('invoices', invoiceId);
+  };
+  const openMeeting = meeting => {
+    importVersion.current += 1;
+    setMeetingEditing(meeting?.id || null);
+    setMeetingTitle(meeting?.title || meetingDefault);
+    setMeetingDate(meeting?.date || isoToday);
+    setMinutes(meeting?.notes || '');
+    setParsed([]);
+    setImportError('');
+    openEditor('minutes');
   };
   const parseMinutes = () => {
     if (!meetingDate) return;
@@ -114,75 +184,354 @@ export default function Design({ state, project, update, go, focus }) {
   const importMeetingFile = async (event) => {
     const file = event.target.files?.[0]; event.target.value = ''; setImportError('');
     if (!file) return;
+    const version = ++importVersion.current;
     if (file.size > 50 * 1024) { setImportError('Choose a .txt file under 50 KB.'); return; }
     if (!file.name.toLowerCase().endsWith('.txt') && file.type !== 'text/plain') { setImportError('Choose a plain-text .txt file.'); return; }
-    try { setMinutes(await file.text()); setParsed([]); }
-    catch { setImportError('Could not open this file. Paste the notes instead.'); }
+    try {
+      const text = await file.text();
+      if (version === importVersion.current) { setMinutes(text); setParsed([]); }
+    } catch {
+      if (version === importVersion.current) setImportError('Could not open this file. Paste the notes instead.');
+    }
   };
-  const saveMeeting = () => {
+  const selectedActions = parsed.filter(t => t.selected && t.title && t.due && t.due >= meetingDate
+    && !tasks.some(task => task.meetingId === meetingEditing && task.title === t.title));
+  const selectedCount = new Set(selectedActions.map(t => t.title)).size;
+  const saveMeeting = event => {
+    event.preventDefault();
     if (!meetingTitle.trim() || !meetingDate || !minutes.trim()) return;
-    const selected = parsed.filter(t => t.selected && t.title && t.due && t.due >= meetingDate);
     const meetingId = meetingEditing || uid('meeting');
     update((draft) => {
-      const meeting = draft.meetings.find((x) => x.id === meetingId);
-      const record = { id: meetingId, projectId: project.id, title: meetingTitle, date: meetingDate, notes: minutes };
-      if (meeting) Object.assign(meeting, record); else draft.meetings.push(record);
-      for (const task of selected) if (!draft.tasks.some(t => t.meetingId === meetingId && t.title === task.title)) draft.tasks.push({ id: uid('task'), projectId: project.id, title: task.title, owner: task.owner, start: meetingDate, due: task.due, status: 'todo', division: 'design', note: '', meetingId });
+      const meeting = draft.meetings.find(x => x.id === meetingId && inProject(x));
+      const values = { id: meetingId, projectId: project.id, title: meetingTitle, date: meetingDate, notes: minutes };
+      if (meeting) Object.assign(meeting, values); else if (meetingEditing) return; else draft.meetings.push(values);
+      for (const task of selectedActions) if (!draft.tasks.some(t => inDesign(t) && t.meetingId === meetingId && t.title === task.title)) draft.tasks.push({ id: uid('task'), projectId: project.id, title: task.title, owner: task.owner, start: meetingDate, due: task.due, status: 'todo', division: 'design', note: '', meetingId });
     }, { title: 'Meeting notes saved', body: meetingTitle, division: 'design', kind: 'meeting', itemId: meetingId, tab: 'meetings' });
-    setModal(''); setMinutes(''); setParsed([]); setMeetingEditing(null);
+    openSaved('meetings', meetingId);
   };
-  const changeTask = (id, status) => update((draft) => { const task = draft.tasks.find((x) => x.id === id); if (task) task.status = status; }, { title: 'Task updated', body: 'Progress saved.', division: 'design', kind: 'task', itemId: id, tab: 'tasks' });
-  const markPaid = (id) => update((draft) => { const invoice = draft.invoices.find((x) => x.id === id); if (invoice) invoice.status = invoice.status === 'paid' ? 'pending' : 'paid'; }, { title: 'Invoice status updated', body: 'Payment reminder updated.', division: 'design' });
-  const upcoming = useMemo(() => [...tasks.filter((t) => t.status !== 'done').map((x) => ({ ...x, kind: 'task' })), ...invoices.filter((x) => x.status === 'pending').map((x) => ({ ...x, due: invoiceDue(x), kind: 'invoice', sourceMilestone: milestones.find(m => m.id === x.milestoneId) }))].sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4), [tasks, invoices, state, milestones]);
+  const changeTask = (id, status) => update(draft => {
+    const task = draft.tasks.find(x => x.id === id && inDesign(x));
+    if (task) task.status = status;
+  }, { title: 'Task updated', body: 'Progress saved.', division: 'design', kind: 'task', itemId: id, tab: 'tasks' });
+  const markPaid = id => update(draft => {
+    const invoice = draft.invoices.find(x => x.id === id && inDesign(x));
+    if (invoice) invoice.status = invoice.status === 'paid' ? 'pending' : 'paid';
+  }, { title: 'Invoice status updated', body: 'Payment reminder updated.', division: 'design', kind: 'invoice', itemId: id, tab: 'invoices' });
 
-  return <div className="feature-stack design-page">
-    {tab === 'overview' && <div className="design-actions"><Button variant="secondary" icon={FileText} onClick={() => { setParsed([]); setModal('minutes'); }}>Meeting minutes</Button><Button variant="primary" icon={Plus} onClick={() => openContract()}>New contract</Button></div>}
+  const taskRows = items => items.map(task => ({
+    href: itemHref('tasks', task.id), title: task.title,
+    detail: <><TaskDates task={task}/> · {task.owner || 'Unassigned'} · {statusText(task.status)}<DueNote value={dueStatus(task)}/></>,
+  }));
 
-    {tab === 'overview' && <div className="feature-grid design-overview-grid"><Panel className="design-panel design-contract-panel"><SectionHead title="Contract & timeline" action={<button className="text-button" onClick={() => showSection('contracts')}>Contracts <ChevronRight size={14} /></button>} />{activeContract ? <><div className="design-contract-summary"><div><span className="design-overline">{activeContract.reference || 'Active agreement'}</span><h3>{activeContract.title}</h3></div><Badge tone="blue">Active</Badge></div><div className="design-date-range"><div><CalendarDays size={16} /><span><small>Start</small><b>{fmtDate(activeContract.start, { year: true })}</b></span></div><span className="design-range-line" /><div><Clock3 size={16} /><span><small>Handoff</small><b>{fmtDate(activeContract.end, { year: true })}</b></span></div></div><div className="design-timeline-caption"><strong>Milestones</strong></div><div className="design-timeline-bars">{tasks.filter(t => t.milestoneKey && t.contractId === activeContract.id).sort((a,b) => a.due.localeCompare(b.due)).map(t => <button key={t.id} type="button" onClick={() => openTask(t)} className="design-milestone"><span aria-hidden="true"/><b>{t.title}</b><small>{fmtDate(t.start)} – {fmtDate(t.due)}</small></button>)}{!tasks.some(t => t.milestoneKey && t.contractId === activeContract.id) && <p className="design-timeline-empty">No milestones yet.</p>}</div><Button variant="secondary" onClick={() => makeTimeline()}>Suggest editable timeline</Button></> : <Empty title="No active contract yet" description="Add a client agreement to set the timeline dates." icon={FileText} action={<Button variant="primary" onClick={() => openContract()}>Add a contract</Button>} />}</Panel>
-      <Panel className="design-panel design-followup-panel"><SectionHead title="Upcoming dates" action={<button className="text-button" onClick={() => go('calendar')}>Calendar <ChevronRight size={14} /></button>} />{urgent.length > 0 && <div className="design-alert"><Clock3 size={16} /><b>{urgent.length} due soon or overdue</b></div>}{upcoming.length ? <div className="design-upcoming-list">{upcoming.map(item => <div className="design-upcoming" key={item.id}><span className={`design-upcoming-icon ${item.kind}`}>{item.kind === 'invoice' ? <CircleDollarSign size={17} /> : <Check size={17} />}</span><span className="design-upcoming-copy"><b>{item.title}</b><small>{item.kind === 'invoice' ? `Invoice${item.sourceMilestone ? ` · ${item.sourceMilestone.title}` : ''}` : item.owner}</small></span><time className={isOverdue(item) ? 'text-red' : ''} dateTime={item.due}>{fmtDate(item.due)}</time></div>)}</div> : <Empty title="No upcoming dates" description="Open tasks and invoice due dates will appear here." icon={Check} />}{invoices.some(x => x.status === 'pending') && <button className="text-button design-invoice-shortcut" onClick={() => showSection('invoices')}>Review invoice reminders <ChevronRight size={14} /></button>}</Panel>
-</div>}
+  let content;
+  if (tab === 'overview') {
+    const stages = activeContract ? stagesFor(activeContract) : [];
+    const suggested = activeContract ? designMilestones(activeContract) : [];
+    const scheduled = new Set(stages.map(task => task.id));
+    const upcoming = [
+      ...tasks.filter(item => item.due && item.status !== 'done' && !scheduled.has(item.id)).map(item => ({ ...item, tab: 'tasks' })),
+      ...invoices.filter(item => item.status === 'pending' && invoiceDue(item)).map(item => ({ ...item, due: invoiceDue(item), tab: 'invoices' })),
+    ].sort(byDue).slice(0, 3);
+    const agreementAction = !activeContract
+      ? <Button variant="primary" icon={Plus} onClick={() => openContract()}>Add contract</Button>
+      : suggested.length
+        ? <Button variant="primary" onClick={() => makeTimeline()}>Suggest editable timeline</Button>
+        : <Button variant="primary" onClick={() => openContract(activeContract)}>Edit agreement dates</Button>;
+    content = <>
+      <FolioHead title="Design workroom" subtitle="Client agreements, milestones, and follow-ups." action={agreementAction}/>
+      <section className="design-agreement" aria-labelledby="design-agreement-title">
+        <h2 className="design-kicker" id="design-agreement-title">Current agreement</h2>
+        {activeContract ? <>
+          <a className="design-agreement-link" href={itemHref('contracts', activeContract.id)}><span>{activeContract.title}</span><ChevronRight size={18} aria-hidden="true"/></a>
+          <p className="design-meta">{activeContract.reference && <>{activeContract.reference} · </>}<DateRange start={activeContract.start} end={activeContract.end} year/></p>
+        </> : <p className="design-meta">No active agreement. Add a client contract to set the working dates.</p>}
+      </section>
+      {activeContract && <section className="design-section">
+        <h2>{stages.length ? 'Milestone timeline' : 'Suggested timeline'}</h2>
+        <p className="design-caption">{stages.length
+          ? 'Open a milestone to adjust dates, owner, or status.'
+          : 'Start with these dates and adjust them after adding the milestones.'}</p>
+        {stages.length ? <Register ordered entries={taskRows(stages)}/>
+          : suggested.length ? <Register ordered entries={suggested.map(stage => ({
+            id: stage.milestoneKey, title: stage.title, detail: <><DateRange start={stage.start} end={stage.due}/> · {stage.owner}</>,
+          }))}/>
+          : <p className="design-empty">Set a valid agreement date range to see suggested milestones.</p>}
+      </section>}
+      {upcoming.length > 0 && <section className="design-section">
+        <h2>Upcoming dates</h2>
+        <Register entries={upcoming.map(item => ({
+          href: itemHref(item.tab, item.id), title: item.title,
+          detail: <>{item.tab === 'invoices' ? 'Invoice reminder' : item.owner || 'Unassigned'} · Due <DateLabel date={item.due}/><DueNote value={dueStatus(item)}/></>,
+        }))}/>
+      </section>}
+      <nav className="design-contents" aria-labelledby="design-contents-title">
+        <h2 id="design-contents-title">Design pages</h2>
+        <ul role="list">
+          {Object.entries(pages).map(([slug, { title }]) => <li key={slug}><a href={pageHref(slug)}>{title}</a></li>)}
+          <li><a href={pageHref('requests')}>Team requests</a></li>
+          <li><a href={routeHref('calendar')}>Calendar</a></li>
+        </ul>
+      </nav>
+    </>;
+  } else if (reading) {
+    let subtitle, action, details;
+    if (record && tab === 'contracts') {
+      const stages = stagesFor(record);
+      const suggestable = record.status === 'active' && designMilestones(record).length > 0;
+      const suggestFirst = suggestable && !stages.length;
+      const suggestAction = variant => <Button variant={variant} onClick={() => makeTimeline(record)}>Suggest editable timeline</Button>;
+      const editAction = variant => <Button variant={variant} onClick={() => openContract(record)}>Edit contract</Button>;
+      subtitle = 'Client contract';
+      action = suggestFirst ? suggestAction('primary') : editAction('primary');
+      details = <>
+        <Facts values={[
+          ['Status', statusText(record.status)], ['Reference', record.reference],
+          ['Start date', <DateLabel date={record.start} year/>], ['End date', <DateLabel date={record.end} year/>],
+          ['Attachment name', record.attachment],
+        ]}/>
+        {suggestFirst && editAction('ghost')}
+        <Prose title="Agreement note" text={record.note}/>
+        {(stages.length > 0 || suggestable) && <section className="design-section">
+          <h2>Milestones</h2>
+          {stages.length > 0 && <Register ordered entries={taskRows(stages)}/>}
+          {suggestFirst ? <p className="design-caption">Use the agreement dates to add editable milestones.</p>
+            : suggestable && suggestAction('ghost')}
+        </section>}
+      </>;
+    } else if (record && tab === 'tasks') {
+      const contract = contracts.find(item => item.id === record.contractId);
+      const meeting = meetings.find(item => item.id === record.meetingId || record.note === `Added from meeting ${item.id}.`);
+      subtitle = isMilestone(record) ? 'Timeline milestone' : 'Design task';
+      action = <Button variant="primary" onClick={() => openTask(record)}>{isMilestone(record) ? 'Edit milestone' : 'Edit task'}</Button>;
+      details = <>
+        <Facts values={[
+          ['Owner', record.owner || 'Unassigned'],
+          ['Start date', <DateLabel date={record.start || record.due} year/>],
+          ['Due date', <><DateLabel date={record.due} year/><DueNote value={dueStatus(record)}/></>],
+          ['Status', <span aria-live="polite">{statusText(record.status)}</span>],
+          ['Reminder', record.status !== 'done' && reminderText(record)],
+          ['Agreement', contract && <ValueLink href={itemHref('contracts', contract.id)}>{contract.title}</ValueLink>],
+          ['Meeting', meeting && <ValueLink href={itemHref('meetings', meeting.id)}>{meeting.title}</ValueLink>],
+        ]}/>
+        <details className="design-disclosure">
+          <summary>Change status</summary>
+          <Field label="Status"><select aria-label={`Status for ${record.title}`} value={record.status} onChange={event => changeTask(record.id, event.target.value)}>
+            <option value="todo">To do</option><option value="in-progress">In progress</option><option value="done">Done</option>
+          </select></Field>
+        </details>
+        <Prose title="Follow-up" text={record.note}/>
+      </>;
+    } else if (record && tab === 'meetings') {
+      const followups = actionsFor(record);
+      subtitle = 'Meeting notes';
+      action = <Button variant="primary" onClick={() => openMeeting(record)}>Edit notes</Button>;
+      details = <>
+        <Facts values={[[ 'Meeting date', <DateLabel date={record.date} year/> ]]}/>
+        <Prose title="Notes" text={record.notes}/>
+        <section className="design-section"><h2>Tracked actions</h2>
+          {followups.length ? <Register entries={taskRows(followups)}/> : <p className="design-empty">No tasks were added from these notes.</p>}
+        </section>
+      </>;
+    } else if (record && tab === 'invoices') {
+      const milestone = milestones.find(item => item.id === record.milestoneId);
+      const paid = record.status === 'paid';
+      const paymentAction = variant => <Button variant={variant} onClick={() => markPaid(record.id)}>{paid ? 'Mark pending' : 'Mark paid'}</Button>;
+      const editAction = variant => <Button variant={variant} onClick={() => openInvoice(record)}>Edit invoice reminder</Button>;
+      subtitle = 'Invoice reminder';
+      action = paid ? editAction('primary') : paymentAction('primary');
+      details = <>
+        <Facts values={[
+          ['Amount', currency(record.amount)],
+          ['Due date', <><DateLabel date={invoiceDue(record)} year/><DueNote value={dueStatus(record, invoiceDue(record))}/></>],
+          ['Status', <span aria-live="polite">{statusText(record.status)}</span>],
+          ['Owner', record.owner || 'Design team'], ['Reminder', !paid && reminderText(record)],
+          ['Milestone', milestone && <ValueLink href={itemHref('tasks', milestone.id)}>{milestone.title}</ValueLink>],
+        ]}/>
+        <details className="design-disclosure">
+          <summary>Invoice actions</summary>
+          {paid ? paymentAction('secondary') : editAction('secondary')}
+        </details>
+        <Prose title="Invoice note" text={record.note}/>
+      </>;
+    }
+    content = <article className="design-reader" aria-labelledby="page-title" id={record && `design-${record.id}`}>
+      <FolioHead title={record?.title || 'Record unavailable'} subtitle={subtitle} action={action}/>
+      {record ? details : <p className="design-empty">This record isn’t available in the selected project.</p>}
+    </article>;
+  } else if (page) {
+    const add = { contracts: openContract, tasks: openTask, invoices: openInvoice, meetings: openMeeting }[tab];
+    const empty = {
+      contracts: 'No contracts yet. Add the client agreement and its working dates.',
+      tasks: 'No design tasks yet. Add one here or suggest a timeline from the workroom.',
+      meetings: 'No meeting notes yet. Capture a client check-in and any agreed follow-ups.',
+      invoices: 'No invoice reminders yet. Add an amount and a due date to track a payment.',
+    }[tab];
+    const registerRows = () => records[tab].map(item => ({
+      href: itemHref(tab, item.id), title: item.title,
+      detail: tab === 'contracts'
+        ? <><DateRange start={item.start} end={item.end} year/> · {statusText(item.status)}{item.reference && <> · {item.reference}</>}</>
+        : tab === 'invoices'
+          ? <>{currency(item.amount)} · Due <DateLabel date={invoiceDue(item)} year/> · {statusText(item.status)}<DueNote value={dueStatus(item, invoiceDue(item))}/></>
+          : <><DateLabel date={item.date} year/> · {actionCount(actionsFor(item).length)}</>,
+    }));
+    const taskGroups = tab === 'tasks' ? [
+      ['Milestones', tasks.filter(task => task.status !== 'done' && isMilestone(task))],
+      ['Follow-ups', tasks.filter(task => task.status !== 'done' && !isMilestone(task))],
+      ['Completed', tasks.filter(task => task.status === 'done')],
+    ] : [];
+    content = <>
+      <FolioHead title={page.title} subtitle={page.description} action={<Button variant="primary" icon={Plus} onClick={() => add()}>{page.add}</Button>}/>
+      {!records[tab].length ? <p className="design-empty">{empty}</p>
+        : tab === 'tasks' ? taskGroups.map(([title, items]) => items.length > 0 && <section className="design-section" key={title}>
+          <h2>{title}</h2><Register entries={taskRows(items)}/>
+        </section>) : <Register entries={registerRows()}/>}
+    </>;
+  }
 
-    {tab === 'contracts' && <Panel className="design-panel"><SectionHead title="Client contracts" subtitle="Keep each engagement and its working dates in one place." action={<Button variant="primary" icon={Plus} onClick={() => openContract()}>Add contract</Button>} />{contracts.length ? <div className="design-contract-list">{contracts.map((item) => <article className="design-contract-row" id={`design-${item.id}`} key={item.id}><div className="design-contract-mark">{item.status === 'complete' ? <Check size={18} /> : <FileText size={18} />}</div><div className="design-contract-info"><b>{item.title}</b><span>{item.reference || 'No reference'}{item.note ? ` · ${item.note}` : ''}</span></div><div className="design-contract-dates"><small>START — END</small><b>{fmtDate(item.start, { year: true })} – {fmtDate(item.end, { year: true })}</b></div><Badge tone={item.status === 'active' ? 'blue' : item.status === 'complete' ? 'neutral' : 'amber'}>{item.status}</Badge><button className="design-icon-button" aria-label={`Edit ${item.title}`} onClick={() => openContract(item)}>Edit</button></article>)}</div> : <Empty title="Start with an agreement" description="Add the client contract and dates. You can include a reference or an attachment name for the demo." icon={FileText} action={<Button variant="primary" onClick={() => openContract()}>Add contract</Button>} />}</Panel>}
+  return <div className="design-page">
+    {content}
 
-    {tab === 'tasks' && <Panel className="design-panel"><SectionHead title="Design tasks" subtitle="Milestones and follow-ups, with owners and dates you can adjust." action={<Button variant="primary" icon={Plus} onClick={() => openTask()}>Add task</Button>} />{tasks.length ? <TableOfTasks tasks={tasks} changeTask={changeTask} openTask={openTask} isNearDue={isNearDue} isOverdue={isOverdue} reminderDefault={state?.preferences?.remindBefore ?? 3}/> : <Empty title="Your task list is ready" description="Add a task manually, or suggest a milestone plan from an active contract." icon={Check} action={<Button variant="primary" onClick={() => openTask()}>Add a task</Button>} />}</Panel>}
-
-    {tab === 'invoices' && <Panel className="design-panel"><SectionHead title="Invoice reminders" subtitle="A simple overview of design fees and payment follow-up." action={<Button variant="primary" icon={Plus} onClick={() => openInvoice()}>Add invoice</Button>} />{invoices.length ? <div className="design-invoice-list">{invoices.map((invoice) => <div className="design-invoice-row" id={`design-${invoice.id}`} key={invoice.id}><span className="design-invoice-icon"><CircleDollarSign size={20} /></span><div className="design-invoice-title"><b>{invoice.title}</b><small>{invoice.owner || 'Design team'} · Due {fmtDate(invoiceDue(invoice), { year: true })}{invoice.milestoneId && milestones.find(m => m.id === invoice.milestoneId) ? ` · ${milestones.find(m => m.id === invoice.milestoneId).title}` : ''} · {isOverdue({ ...invoice, due: invoiceDue(invoice) }) ? 'Overdue' : isNearDue({ ...invoice, due: invoiceDue(invoice) }) ? 'Near due' : `${Number.isFinite(Number(invoice.reminderDays)) ? Number(invoice.reminderDays) : Number(state?.preferences?.remindBefore ?? 3)}d reminder`}</small></div><strong>{currency(Number(invoice.amount) || 0)}</strong><Badge tone={invoice.status === 'paid' ? 'blue' : invoice.status === 'draft' ? 'neutral' : daysBetween(isoToday, invoiceDue(invoice)) < 0 ? 'red' : 'amber'}>{invoice.status === 'pending' && daysBetween(isoToday, invoiceDue(invoice)) < 0 ? 'Overdue' : invoice.status}</Badge><Button variant="ghost" onClick={() => openInvoice(invoice)}>Edit</Button><Button variant={invoice.status === 'paid' ? 'ghost' : 'secondary'} onClick={() => markPaid(invoice.id)}>{invoice.status === 'paid' ? 'Mark pending' : 'Mark paid'}</Button></div>)}</div> : <Empty title="No invoices to track" description="Add an invoice amount and due date to keep payment follow-up visible." icon={CircleDollarSign} action={<Button variant="primary" onClick={() => openInvoice()}>Add invoice</Button>} />}</Panel>}
-
-    {tab === 'meetings' && <Panel className="design-panel"><SectionHead title="Meeting notes & actions" subtitle="Confirmed follow-ups from your weekly client check-ins." action={<Button variant="primary" icon={Plus} onClick={() => { setParsed([]); setModal('minutes'); }}>Add meeting</Button>} />{meetings.length ? <div className="design-meeting-list">{meetings.map((meeting) => <article className="design-meeting-card" id={`design-${meeting.id}`} key={meeting.id}><div className="design-meeting-date"><b>{new Date(`${meeting.date}T12:00:00`).toLocaleDateString('en', { day: '2-digit' })}</b><small>{new Date(`${meeting.date}T12:00:00`).toLocaleDateString('en', { month: 'short' })}</small></div><div><span className="design-overline">{fmtDate(meeting.date, { year: true })}</span><h3>{meeting.title}</h3><p>{meeting.notes}</p></div><span className="design-meeting-count">{tasks.filter((x) => x.meetingId === meeting.id || x.note === `Added from meeting ${meeting.id}.`).length} tracked actions</span><button className="text-button" onClick={() => { setMeetingEditing(meeting.id); setMeetingTitle(meeting.title); setMeetingDate(meeting.date); setMinutes(meeting.notes || ''); setParsed([]); setModal('minutes'); }}>Edit notes</button></article>)}</div> : <Empty title="No meeting notes yet" description="Paste the notes from your next weekly check-in and review suggested actions before saving." icon={Users} action={<Button variant="primary" onClick={() => setModal('minutes')}>Capture minutes</Button>} />}</Panel>}
-
-    {modal === 'contract' && <Modal title={editing ? 'Edit contract' : 'New client contract'} description="Set the agreement window. The suggested timeline stays editable." onClose={() => setModal('')}><form className="design-form" onSubmit={saveContract}><Field label="Contract name" required><input required value={contractForm.title} onChange={(e) => setContractForm({ ...contractForm, title: e.target.value })} placeholder="e.g. Brand identity & launch" /></Field><div className="form-grid"><Field label="Reference"><input value={contractForm.reference || ''} onChange={(e) => setContractForm({ ...contractForm, reference: e.target.value })} placeholder="PO or agreement no." /></Field><Field label="Status"><select value={contractForm.status} onChange={(e) => setContractForm({ ...contractForm, status: e.target.value })}><option value="active">Active</option><option value="draft">Draft</option><option value="complete">Complete</option></select></Field><Field label="Start date" required><input type="date" required value={contractForm.start} onChange={(e) => setContractForm({ ...contractForm, start: e.target.value })} /></Field><Field label="End date" required><input type="date" required min={contractForm.start} value={contractForm.end} onChange={(e) => setContractForm({ ...contractForm, end: e.target.value })} /></Field></div><Field label="Note"><input value={contractForm.note || ''} onChange={(e) => setContractForm({ ...contractForm, note: e.target.value })} placeholder="Optional project context" /></Field><Field label="Attachment name" hint="Demo only — no file upload or external storage."><input value={contractForm.attachment || ''} onChange={(e) => setContractForm({ ...contractForm, attachment: e.target.value })} placeholder="e.g. signed-agreement.pdf" /></Field><div className="form-actions"><Button variant="ghost" type="button" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">Save contract</Button></div></form></Modal>}
-    {modal === 'task' && <Modal title={taskEditing ? 'Edit task or milestone' : 'Add a design task'} description="The calendar uses the due date you save here." onClose={() => setModal('')}>
+    {modal === 'contract' && <Modal className="design-editor" title={editing ? 'Edit contract' : 'New client contract'}
+      description="Changing these dates does not move saved milestones. You can suggest an updated timeline separately." onClose={closeModal}>
+      <form className="design-form" onSubmit={saveContract}>
+        <Field label="Contract name" required><input required value={contractForm.title} onChange={e => setContractForm({ ...contractForm, title: e.target.value })}/></Field>
+        <div className="form-grid">
+          <Field label="Reference"><input value={contractForm.reference || ''} onChange={e => setContractForm({ ...contractForm, reference: e.target.value })} placeholder="PO or agreement number"/></Field>
+          <Field label="Status"><select value={contractForm.status} onChange={e => setContractForm({ ...contractForm, status: e.target.value })}>
+            <option value="active">Active</option><option value="draft">Draft</option><option value="complete">Complete</option>
+          </select></Field>
+          <Field label="Start date" required><input type="date" required value={contractForm.start} onChange={e => setContractForm({ ...contractForm, start: e.target.value })}/></Field>
+          <Field label="End date" required><input type="date" required min={contractForm.start} value={contractForm.end} onChange={e => setContractForm({ ...contractForm, end: e.target.value })}/></Field>
+        </div>
+        <Field label="Note"><textarea rows={3} value={contractForm.note || ''} onChange={e => setContractForm({ ...contractForm, note: e.target.value })}/></Field>
+        <Field label="Attachment name" hint="Demo only — no upload or external storage."><input value={contractForm.attachment || ''} onChange={e => setContractForm({ ...contractForm, attachment: e.target.value })} placeholder="e.g. signed-agreement.pdf"/></Field>
+        <EditorActions close={closeModal} save="Save contract"/>
+      </form>
+    </Modal>}
+    {modal === 'task' && <Modal className="design-editor" title={taskEditing ? (isMilestone(taskDraft) ? 'Edit milestone' : 'Edit task') : 'Add a design task'}
+      description="The calendar and any linked invoice reminder use the dates you save here." onClose={closeModal}>
       <form className="design-form" onSubmit={addTask}>
         <Field label="Task" required><input required value={taskDraft.title} onChange={e => setTaskDraft({ ...taskDraft, title: e.target.value })} placeholder="What needs doing?"/></Field>
         <Field label="Owner"><select value={taskDraft.owner} onChange={e => setTaskDraft({ ...taskDraft, owner: e.target.value })}>{teamOwners('design', tasks.find(t => t.id === taskEditing)?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
-        <div className="form-grid"><Field label="Start date"><input required type="date" value={taskDraft.start} onChange={e => setTaskDraft({ ...taskDraft, start: e.target.value })}/></Field><Field label="Due date"><input required min={taskDraft.start} type="date" value={taskDraft.due} onChange={e => setTaskDraft({ ...taskDraft, due: e.target.value })}/></Field></div>
-        <Field label="Remind me" hint="Days before due; uses your default if left blank."><input type="number" min="0" max="365" value={taskDraft.reminderDays ?? ''} onChange={e => setTaskDraft({ ...taskDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
-        <Field label="Follow-up"><textarea value={taskDraft.note} onChange={e => setTaskDraft({ ...taskDraft, note: e.target.value })} rows={3} maxLength={500}/></Field>
-        <div className="form-actions"><Button variant="ghost" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">{taskEditing ? 'Save task' : 'Add task'}</Button></div>
+        <div className="form-grid">
+          <Field label="Start date" required><input required type="date" value={taskDraft.start} onChange={e => setTaskDraft({ ...taskDraft, start: e.target.value })}/></Field>
+          <Field label="Due date" required><input required min={taskDraft.start} type="date" value={taskDraft.due} onChange={e => setTaskDraft({ ...taskDraft, due: e.target.value })}/></Field>
+        </div>
+        <details className="design-disclosure">
+          <summary>Follow-up and reminder</summary>
+          <Field label="Follow-up"><textarea value={taskDraft.note} onChange={e => setTaskDraft({ ...taskDraft, note: e.target.value })} rows={3} maxLength={500}/></Field>
+          <Field label="Remind me" hint="Days before due; uses your default if left blank."><input type="number" min="0" max="365" value={taskDraft.reminderDays ?? ''} onChange={e => setTaskDraft({ ...taskDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
+        </details>
+        <EditorActions close={closeModal} save={taskEditing ? 'Save task' : 'Add task'}/>
       </form>
     </Modal>}
-    {modal === 'invoice' && <Modal title={invoiceEditing ? 'Edit invoice reminder' : 'Add invoice reminder'} description="Track a payment due date locally in this demo." onClose={() => setModal('')}><form className="design-form" onSubmit={addInvoice}><Field label="Invoice description" required><input required value={invoiceDraft.title} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, title: e.target.value })} placeholder="e.g. Design phase 01" /></Field><div className="form-grid"><Field label="Amount (IDR)" required><input required type="number" min="0" value={invoiceDraft.amount} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, amount: e.target.value })} placeholder="12500000" /></Field><Field label="Due date" required><input required type="date" value={invoiceDraft.due} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, due: e.target.value })} /></Field></div><Field label="Link to milestone" hint="Optional; the milestone's current due date will be used."><select value={invoiceDraft.milestoneId || ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, milestoneId: e.target.value })}><option value="">No milestone · use invoice due date</option>{milestones.map(m => <option key={m.id} value={m.id}>{m.title} · {fmtDate(m.due)}</option>)}</select></Field><Field label="Remind me" hint="Days before due; leave blank to use your default."><input type="number" min="0" max="365" value={invoiceDraft.reminderDays ?? ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field><div className="form-actions"><Button variant="ghost" type="button" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">{invoiceEditing ? 'Save changes' : 'Save reminder'}</Button></div></form></Modal>}
-    {modal === 'minutes' && <Modal wide title="Turn meeting notes into next steps" description="Paste notes, review the demo suggestions, and confirm what becomes a tracked task." onClose={() => setModal('')}>
-      <div className="design-form">
-        <div className="form-grid"><Field label="Meeting title"><input value={meetingTitle} onChange={e => setMeetingTitle(e.target.value)}/></Field><Field label="Meeting date"><input type="date" value={meetingDate} onChange={e => setMeetingDate(e.target.value)}/></Field></div>
-        <Field label="Meeting notes" hint="Demo parsing splits notes into candidate actions. Nothing is saved until you confirm."><textarea rows="5" value={minutes} onChange={e => { setMinutes(e.target.value); setParsed([]); }} placeholder={'Paste meeting notes…\nExample: Maya to share the revised moodboard by Friday.\nNico to confirm the print estimate.'}/></Field>
-        <div><label className="text-button">Import .txt notes <input type="file" accept=".txt,text/plain" onChange={importMeetingFile}/></label><small>Plain text only · up to 50 KB · stays in this browser.</small>{importError && <p role="alert">{importError}</p>}</div>
-        {parsed.length === 0 ? <Button variant="secondary" icon={Sparkles} disabled={!minutes.trim()} onClick={parseMinutes}>Suggest follow-up tasks</Button> : <div className="design-parse-review">
-          <div className="design-parse-heading"><b>Suggested follow-ups</b><span>Review or uncheck anything that should stay a note.</span></div>
-          {parsed.map((task, i) => <label className="design-parse-row" key={`${task.title}-${i}`}><input type="checkbox" checked={task.selected} onChange={e => setParsed(parsed.map((x, j) => j === i ? { ...x, selected: e.target.checked } : x))}/><span className="design-parse-title">{task.title}</span><select aria-label="Suggested task owner" value={task.owner} onChange={e => setParsed(parsed.map((x, j) => j === i ? { ...x, owner: e.target.value } : x))}>{designers.map(p => <option key={p}>{p}</option>)}</select><input aria-label="Suggested task due date" type="date" value={task.due} onChange={e => setParsed(parsed.map((x, j) => j === i ? { ...x, due: e.target.value } : x))}/></label>)}
-        </div>}
-        <div className="form-actions"><Button variant="ghost" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" disabled={!minutes.trim()} onClick={saveMeeting}>{parsed.length ? `Save notes & ${parsed.filter(x => x.selected).length} tasks` : 'Save notes'}</Button></div>
-      </div>
+    {modal === 'invoice' && <Modal className="design-editor" title={invoiceEditing ? 'Edit invoice reminder' : 'Add invoice reminder'}
+      description="Track a payment date. This does not send or pay an invoice." onClose={closeModal}>
+      <form className="design-form" onSubmit={addInvoice}>
+        <Field label="Invoice description" required><input required value={invoiceDraft.title} onChange={e => setInvoiceDraft({ ...invoiceDraft, title: e.target.value })}/></Field>
+        <div className="form-grid">
+          <Field label="Amount (IDR)" required><input required type="number" min="0" value={invoiceDraft.amount} onChange={e => setInvoiceDraft({ ...invoiceDraft, amount: e.target.value })}/></Field>
+          <Field label="Due date" required hint={invoiceDraft.milestoneId ? 'Used if the reminder is no longer linked to a milestone.' : undefined}>
+            <input required type="date" value={invoiceDraft.due} onChange={e => setInvoiceDraft({ ...invoiceDraft, due: e.target.value })}/>
+          </Field>
+        </div>
+        <Field label="Link to milestone" hint="Optional; the milestone’s current due date will be used.">
+          <select value={invoiceDraft.milestoneId || ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, milestoneId: e.target.value })}>
+            <option value="">No milestone · use invoice due date</option>
+            {milestones.map(item => <option key={item.id} value={item.id}>{item.title} · {fmtDate(item.due)}</option>)}
+          </select>
+        </Field>
+        <Field label="Remind me" hint="Days before due; leave blank to use your default."><input type="number" min="0" max="365" value={invoiceDraft.reminderDays ?? ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
+        <EditorActions close={closeModal} save="Save reminder"/>
+      </form>
+    </Modal>}
+    {modal === 'minutes' && <Modal className="design-editor" title={meetingEditing ? 'Edit meeting notes' : 'Add meeting notes'}
+      description="Save the notes as written, or review which follow-ups should become tasks." onClose={closeModal}>
+      <form className="design-form" onSubmit={saveMeeting}>
+        <div className="form-grid">
+          <Field label="Meeting title" required><input required value={meetingTitle} onChange={e => setMeetingTitle(e.target.value)}/></Field>
+          <Field label="Meeting date" required><input type="date" required value={meetingDate} onChange={e => { setMeetingDate(e.target.value); setParsed([]); }}/></Field>
+        </div>
+        <Field label="Meeting notes" required><textarea rows={6} required value={minutes} onChange={e => {
+          importVersion.current += 1; setMinutes(e.target.value); setParsed([]);
+        }} placeholder="Write or paste the notes…"/></Field>
+        <details className="design-disclosure">
+          <summary>Import .txt notes</summary>
+          <Field label="Plain-text file" hint="Up to 50 KB · stays in this browser."><input type="file" accept=".txt,text/plain" onChange={importMeetingFile}/></Field>
+          {importError && <p className="design-late" role="alert">{importError}</p>}
+        </details>
+        <Button className="design-suggest" variant="secondary" disabled={!minutes.trim() || !meetingDate}
+          aria-expanded={parsed.length > 0} aria-controls="design-suggested-actions" onClick={parsed.length ? () => setParsed([]) : parseMinutes}>
+          {parsed.length ? 'Clear suggested tasks' : 'Suggest follow-up tasks'}
+        </Button>
+        <div className="design-review" id="design-suggested-actions" hidden={!parsed.length}>
+          <p>Uncheck anything that should stay a note.</p>
+          <ul role="list">{parsed.map((task, i) => {
+            const change = values => setParsed(all => all.map((x, j) => j === i ? { ...x, ...values } : x));
+            return <li key={`${task.title}-${i}`}>
+              <label className="design-check"><input type="checkbox" checked={task.selected} onChange={e => change({ selected: e.target.checked })}/><span>{task.title}</span></label>
+              <div className="form-grid">
+                <Field label="Owner"><select aria-label={`Suggested owner for ${task.title}`} value={task.owner} disabled={!task.selected} onChange={e => change({ owner: e.target.value })}>{designers.map(person => <option key={person}>{person}</option>)}</select></Field>
+                <Field label="Due date"><input aria-label={`Suggested due date for ${task.title}`} type="date" min={meetingDate} required={task.selected} value={task.due} disabled={!task.selected} onChange={e => change({ due: e.target.value })}/></Field>
+              </div>
+            </li>;
+          })}</ul>
+        </div>
+        <EditorActions close={closeModal} disabled={!minutes.trim() || !meetingTitle.trim() || !meetingDate}
+          save={selectedCount ? `Save notes & ${selectedCount} ${selectedCount === 1 ? 'task' : 'tasks'}` : 'Save notes'}/>
+      </form>
     </Modal>}
   </div>;
 }
 
-function TableOfTasks({ tasks, changeTask, openTask, isNearDue, isOverdue, reminderDefault }) {
-  return <div className="table-wrap design-table-wrap"><table className="data-table design-table"><thead><tr><th>Task</th><th>Owner</th><th>Dates</th><th>Status</th><th>Reminder</th><th><span className="sr-only">Edit task</span></th></tr></thead><tbody>{tasks.map(task => <tr id={`design-${task.id}`} key={task.id}>
-    <td><b>{task.title}</b>{task.note && <small className="design-task-note">{task.note}</small>}</td>
-    <td><span className="design-owner"><Avatar name={task.owner} size="sm"/>{task.owner}</span></td><td><span>{fmtDate(task.start || task.due)} – {fmtDate(task.due, { year: true })}</span>{isOverdue(task) ? <small className="design-date-alert overdue">Delayed · overdue</small> : isNearDue(task) ? <small className="design-date-alert">Near due</small> : null}</td>
-    <td><select className="design-status-select" aria-label={`Status for ${task.title}`} value={task.status} onChange={e => changeTask(task.id,e.target.value)}><option value="todo">To do</option><option value="in-progress">In progress</option><option value="done">Done</option></select></td>
-    <td>{task.status !== 'done' && <span className="design-reminder-setting">{task.reminderDays != null && Number.isFinite(Number(task.reminderDays)) ? Number(task.reminderDays) : Number(reminderDefault ?? 3)}d before</span>}</td>
-    <td><button className="text-button" onClick={() => openTask(task)} aria-label={`Edit ${task.title}`}>Edit</button></td>
-  </tr>)}</tbody></table></div>;
+function DateLabel({ date, year }) {
+  return date ? <time dateTime={date}>{fmtDate(date, { year })}</time> : '—';
+}
+
+function DateRange({ start, end, year }) {
+  if (!start || !end || start === end) return <DateLabel date={end || start} year={year}/>;
+  return <><DateLabel date={start} year={year}/> – <DateLabel date={end} year={year}/></>;
+}
+
+function TaskDates({ task }) {
+  return isMilestone(task) && task.start && task.start !== task.due
+    ? <DateRange start={task.start} end={task.due} year={task.start.slice(0, 4) !== task.due?.slice(0, 4)}/>
+    : <>Due <DateLabel date={task.due}/></>;
+}
+
+function DueNote({ value }) {
+  return value ? <> · <span className={value === 'Overdue' ? 'design-late' : 'design-due'}>{value}</span></> : null;
+}
+
+function Register({ entries, ordered = false }) {
+  const List = ordered ? 'ol' : 'ul';
+  return <List className="design-register" role="list">{entries.map(({ href, id, title, detail }, index) => {
+    const Row = href ? 'a' : 'div';
+    return <li key={href || id}>
+      <Row href={href} className="design-row">
+        {ordered && <span className="design-step" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
+        <span className="design-row-copy"><strong>{title}</strong><span className="design-meta">{detail}</span></span>
+        {href && <ChevronRight size={17} aria-hidden="true"/>}
+      </Row>
+    </li>;
+  })}</List>;
+}
+
+function Facts({ values }) {
+  return <dl className="design-facts">{values.filter(([, value]) => value != null && value !== '' && value !== false).map(([label, value]) =>
+    <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
+}
+
+function ValueLink({ href, children }) {
+  return <a className="design-value-link" href={href}>{children}</a>;
+}
+
+function Prose({ title, text }) {
+  return text ? <section className="design-section"><h2>{title}</h2><p className="design-prose">{text}</p></section> : null;
+}
+
+function EditorActions({ close, save, disabled }) {
+  return <div className="form-actions"><Button variant="ghost" onClick={close}>Cancel</Button>
+    <Button variant="primary" type="submit" disabled={disabled}>{save}</Button></div>;
 }

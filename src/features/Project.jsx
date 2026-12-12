@@ -1,177 +1,521 @@
-import { useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Check, CircleAlert, ClipboardList, FileText, Plus, Send, Wallet } from 'lucide-react';
-import { Avatar, Badge, Button, Empty, Field, Modal, Panel, SectionHead } from '../ui.jsx';
-import { STUDIO_LEAD, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { addDays, currency, daysBetween, DEMO_TODAY, fmtDate, REVIEWERS, paymentWaitsForDelivery, recipientLabel, uid, vendorConflicts } from '../model.js';
+import { useEffect, useState } from 'react';
+import { Check, ChevronRight, CircleAlert, Plus, Send } from 'lucide-react';
+import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
+import { Button, Field, FolioHead, Modal } from '../ui.jsx';
+import { addDays, currency, dateParts, daysBetween, DEMO_TODAY, fmtDate, getAlerts, paymentWaitsForDelivery, REVIEWERS, statusLabels, uid, vendorConflicts } from '../model.js';
 import './project.css';
 
-const divisionLabel = { design: 'Design', project: 'Project', production: 'Production' };
-const statusTone = { draft: 'neutral', active: 'blue', complete: 'blue', scheduled: 'blue', done: 'blue', pending: 'amber', paid: 'blue', open: 'amber', answered: 'blue', confirmed: 'blue', delivered: 'blue', published: 'blue' };
-const blank = { title: '', reference: '', start: DEMO_TODAY, end: addDays(DEMO_TODAY, 30), note: '' };
+const byDate = (a, b) => (a || '').localeCompare(b || '');
+const projectHref = (tab, id, kind) => routeHref('project', { tab, ...(id && { id }), ...(kind && { kind }) });
+const reportStatus = report => report.status === 'draft' ? 'Draft' : report.reviewStatus === 'pending' ? 'Awaiting approval' : report.reviewStatus === 'approved' ? 'Approved' : 'Submitted';
+const statusLabel = status => statusLabels[status] || status;
+const recordNote = (title, kind, itemId, tab, body, extra) => ({ title, division: 'project', kind, itemId, tab, body, ...extra });
 
-export default function Project({ state, project, update, go, focus, selectProject }) {
-  const [tab] = teamSection('project', focus.tab);
-  const showSection = tab => go('project', { tab });
-  const studioLead = state.viewer === STUDIO_LEAD;
-  const deliveryOwner = TEAM_MEMBERS.project.includes(state.viewer) ? state.viewer : 'Dimas';
-  const [modal, setModal] = useState('');
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(blank);
-  const [reply, setReply] = useState({});
-  const [requestForm, setRequestForm] = useState({ type: 'RFI', to: 'design', assignee: '', title: '', detail: '' });
-  const [deliveryForm, setDeliveryForm] = useState({ vendor: '', title: '', due: addDays(DEMO_TODAY, 7), note: '', owner: deliveryOwner, reminderDays: 3 });
-  const [paymentForm, setPaymentForm] = useState({ contractId: '', deliveryId: '', title: '', amount: '', due: addDays(DEMO_TODAY, 14) });
-  const contracts = (state.projectContracts || []).filter((x) => x.projectId === project.id);
-  const vendors = (state.vendors || []).filter((x) => x.projectId === project.id);
-  const deliveries = (state.deliveries || []).filter((x) => x.projectId === project.id);
-  const reports = (state.reports || []).filter((x) => x.projectId === project.id);
-  const invoices = (state.invoices || []).filter((x) => x.projectId === project.id && x.division === 'project');
-  const requests = state.requests.filter(x => x.projectId === project.id && (x.from === 'project' || x.to === 'project'))
-    .sort((a,b) => Number(b.id === focus?.id) - Number(a.id === focus?.id));
-  const tasks = state.tasks.filter(x => x.projectId === project.id && x.division === 'project');
-  const overlap = useMemo(() => vendors.some((a) => a.id !== editing?.id && a.status !== 'done' && form.location?.trim() && a.location?.trim().toLowerCase() === form.location.trim().toLowerCase() && form.start && form.end && a.start <= form.end && a.end >= form.start), [vendors, form.start, form.end, form.location, editing]);
-  const pendingPayments = invoices.filter((x) => x.status === 'pending');
-  const openRequests = requests.filter((x) => x.status === 'open');
-  const conflicts = vendorConflicts(state.vendors || [], project.id);
-  const progress = tasks.length ? Math.round(tasks.filter((x) => x.status === 'done').length / tasks.length * 100) : 0;
-  const startDelivery = (item) => {
-    setEditing(item || null);
-    setDeliveryForm(item ? { ...item, note: item.note || '', owner: item.owner || deliveryOwner }
-      : { vendor: vendors[0]?.vendor || '', title: '', due: addDays(DEMO_TODAY, 7), note: '', owner: deliveryOwner, reminderDays: 3 });
-    setModal('delivery');
-  };
-  const openModal = (kind, item) => { setEditing(item || null); setForm(item ? { title: item.title || '', reference: item.reference || '', vendor: item.vendor || '', location: item.location || project.location || '', start: item.start || DEMO_TODAY, end: item.end || item.due || addDays(DEMO_TODAY, 7), note: item.note || '' } : { ...blank, location: project.location || '', vendor: '' }); setModal(kind); };
-  const saveRecord = (e) => {
-    e.preventDefault();
-    const kind = modal;
-    if (!form.title.trim() || form.start > form.end) return;
-    const id = editing?.id || uid(kind);
-    update((draft) => {
-      const key = kind === 'contract' ? 'projectContracts' : 'vendors';
-      const list = draft[key] || (draft[key] = []);
-      const item = kind === 'contract'
-         ? { id, projectId: project.id, title: form.title.trim(), reference: form.reference, vendor: form.vendor, start: form.start, end: form.end, status: editing?.status || 'active', note: form.note }
-         : { id, projectId: project.id, title: form.title.trim(), vendor: form.vendor, start: form.start, end: form.end, location: form.location, status: editing?.status || 'scheduled', note: form.note };
-      const index = list.findIndex((x) => x.id === item.id);
-      if (index >= 0) list[index] = item; else list.unshift(item);
-    }, { title: editing ? 'Project record updated' : 'Project record added', body: form.title, division: 'project', kind, itemId: id, tab: kind === 'contract' ? 'contracts' : 'vendors' });
-    setModal('');
-  };
-  const addRequest = (e) => {
-    e.preventDefault();
-    const title = requestForm.title.trim(), detail = requestForm.detail.trim();
-    if (!title || !detail) return;
-    const number = `${requestForm.type}-${String(Date.now()).slice(-5)}`;
-    const itemId = uid('request');
-    update((draft) => { draft.requests.unshift({ id: itemId, number, projectId: project.id, type: requestForm.type, from: 'project', requestedBy: state.viewer, to: requestForm.to, assignee: requestForm.assignee, title, detail, due: requestForm.due || '', status: 'open', reply: '', date: DEMO_TODAY }); }, { title: `${requestForm.type} routed to ${divisionLabel[requestForm.to]}`, body: `${title}${requestForm.assignee ? ` · for ${requestForm.assignee}` : ''}`, division: requestForm.to, recipient: requestForm.assignee, kind: 'request', itemId, tab: 'requests' });
-    setRequestForm({ type: 'RFI', to: 'design', assignee: '', title: '', detail: '', due: '' }); setModal('');
-  };
-  const answerRequest = (item, decision) => {
-    const text = reply[item.id]?.trim(); if (!text) return;
-    update((draft) => { const record = draft.requests.find((x) => x.id === item.id); Object.assign(record, { reply: text, status: 'answered', answeredBy: state.viewer, ...(item.type === 'RFC' && item.to === 'project' ? { decision: decision || 'confirmed' } : {}) }); }, { title: `${item.number} answered`, body: `Response shared with ${divisionLabel[item.from]}`, division: item.from, kind: 'request', itemId: item.id, tab: 'requests' });
-    setReply((all) => ({ ...all, [item.id]: '' }));
-  };
-  const draftReport = () => {
-    const id = uid('report');
-    update(draft => { draft.reports.unshift({ id, projectId: project.id, title: `Weekly site report · ${fmtDate(DEMO_TODAY)}`, date: DEMO_TODAY, progress,
-      summary: `${tasks.filter(x => x.status === 'done').length} of ${tasks.length} tasks complete. ${vendors.length} vendor slots scheduled; ${openRequests.length} requests awaiting a reply.`, status: 'draft' }); },
-    { title: 'Weekly report draft created', body: 'Drafted from the project records.', division: 'project', kind: 'report', itemId: id, tab: 'reports' });
-    showSection('reports');
-  };
-  const publishReport = item => update(draft => { Object.assign(draft.reports.find(x => x.id === item.id), { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer }); }, { title: 'Weekly report submitted', body: item.title, division: 'project', kind: 'report', itemId: item.id, tab: 'reports', label: 'Approval needed', recipients: REVIEWERS });
-  const approveReport = (item) => update((draft) => { const report = draft.reports.find((x) => x.id === item.id); report.reviewStatus = 'approved'; report.reviewedBy = state.viewer; }, { title: 'Weekly report approved', body: item.title, division: 'project', kind: 'report', itemId: item.id, tab: 'reports' });
-  const saveReport = (e) => { e.preventDefault(); update((draft) => { const report = draft.reports.find((x) => x.id === editing.id); report.title = reportDraft.title; report.summary = reportDraft.summary; report.progress = Number(reportDraft.progress); }, { title: 'Weekly report draft updated', body: reportDraft.title, division: 'project' }); setModal(''); };
-  const [reportDraft, setReportDraft] = useState({ title: '', summary: '', progress: 0 });
-  const setInvoiceStatus = (invoice) => { const status = invoice.status === 'paid' ? 'pending' : 'paid'; update((draft) => { draft.invoices.find((x) => x.id === invoice.id).status = status; }, { title: `Payment marked ${status}`, body: invoice.title, division: 'project' }); };
-  const setInvoiceReminder = (invoice, value) => update((draft) => { const record = draft.invoices.find((x) => x.id === invoice.id); if (value === '') delete record.reminderDays; else record.reminderDays = Number(value); }, null);
-  const saveDelivery = (e) => { e.preventDefault(); const id = editing?.id || uid('delivery'); update((draft) => { const rows = draft.deliveries || (draft.deliveries = []); const item = { id, projectId: project.id, vendor: deliveryForm.vendor, title: deliveryForm.title, due: deliveryForm.due, status: editing?.status || 'pending', note: deliveryForm.note, owner: deliveryForm.owner || deliveryOwner, reminderDays: Number(deliveryForm.reminderDays ?? 3) }; const i = rows.findIndex((x) => x.id === id); if (i >= 0) rows[i] = item; else rows.unshift(item); }, { title: editing ? 'Delivery updated' : 'Delivery added', body: `${deliveryForm.title} · ${deliveryForm.vendor}`, division: 'project' }); setModal(''); };
-  const confirmDelivery = (item) => update((draft) => { draft.deliveries.find((x) => x.id === item.id).status = 'confirmed'; }, { title: 'Delivery confirmed', body: `${item.title} · ${item.vendor}`, division: 'project' });
-  const savePayment = (e) => { e.preventDefault(); const contract = contracts.find((x) => x.id === paymentForm.contractId); update((draft) => { (draft.invoices || (draft.invoices = [])).unshift({ id: uid('invoice'), projectId: project.id, title: `${contract?.title || 'Vendor contract'} · ${paymentForm.title}`, amount: Number(paymentForm.amount), due: paymentForm.due, status: 'pending', division: 'project', contractId: contract?.id, deliveryId: paymentForm.deliveryId || undefined, vendor: contract?.vendor, owner: contract?.vendor, note: 'Vendor contract instalment' }); }, { title: 'Contract instalment added', body: `${paymentForm.title} · ${currency(paymentForm.amount)}`, division: 'project' }); setModal(''); };
-  const daysUntil = date => daysBetween(DEMO_TODAY, date);
-
-  return <div className="feature-stack project-feature">
-    {tab === 'sites' && <Panel><SectionHead title="Sites" subtitle="Project locations and target handover dates"/><div className="project-table-scroll"><table className="data-table project-sites-table"><thead><tr><th>Site / project</th><th>Type</th><th>Location</th><th>Target handover</th><th/></tr></thead><tbody>{state.projects.map(site => <tr key={site.id}><td><b>{site.name}</b><small>{site.client || 'Client not listed'}</small></td><td>{site.type || site.projectType || 'Interior project'}</td><td>{site.location || '—'}</td><td>{fmtDate(site.targetHandover || site.handover || site.due)}</td><td><Button variant="secondary" onClick={() => selectProject?.(site.id, 'project')}>Open site</Button></td></tr>)}</tbody></table></div></Panel>}
-    {tab === 'overview' && <div className="project-overview feature-grid">
-      <Panel><SectionHead title="Site schedule" subtitle="Upcoming vendor deliveries & work" action={<Button variant="secondary" icon={Plus} onClick={() => openModal('vendor')}>Add slot</Button>}/>{vendors.length ? <div className="project-list">{vendors.slice(0, 4).map(v => <article className="project-list-row" key={v.id}><span className="project-date-chip">{fmtDate(v.start)}</span><div className="project-list-main"><b>{v.title}</b><small>{v.vendor} · {v.location}</small></div><Badge tone={statusTone[v.status] || 'neutral'}>{v.status}</Badge></article>)}</div> : <Empty title="No site slots yet" description="Add a vendor delivery or work window to start the schedule." icon={CalendarDays} action={<Button variant="secondary" onClick={() => openModal('vendor')}>Add first slot</Button>}/>}</Panel>
-      <Panel><SectionHead title="Project contract" subtitle="Scope, reference and key dates" action={<Button variant="ghost" icon={Plus} onClick={() => openModal('contract')}>Add</Button>}/>{contracts.length ? <div className="project-list">{contracts.slice(0, 3).map(c => <article className="project-contract" key={c.id}><div className="project-contract__icon"><FileText size={18}/></div><div className="project-list-main"><b>{c.title}</b><small>{c.reference || 'No reference'} · ends {fmtDate(c.end)}</small></div><Badge tone={statusTone[c.status] || 'neutral'}>{c.status}</Badge><button className="project-inline-link" onClick={() => openModal('contract', c)} aria-label={`Edit ${c.title}`}>Edit</button></article>)}</div> : <Empty title="No contract details" description="Keep the client agreement and dates alongside field records." icon={FileText} action={<Button variant="secondary" onClick={() => openModal('contract')}>Add contract</Button>}/>}</Panel>
-      <Panel className="project-wide"><SectionHead title="Interdepartmental requests" subtitle="One thread, routed to the right team" action={<Button variant="secondary" icon={Plus} onClick={() => setModal('request')}>New request</Button>}/>{requests.length ? <RequestList items={requests.slice(0, 3)} reply={reply} setReply={setReply} answer={answerRequest} go={studioLead ? go : undefined}/> : <Empty title="Keep decisions in one place" description="Send an RFI for clarification or an RFC to request a change." icon={Send} action={<Button variant="secondary" onClick={() => setModal('request')}>Create RFI / RFC</Button>}/>}</Panel>
-      <Panel><SectionHead title="Payment reminders" subtitle="Invoices tied to this project" action={<button className="text-button" onClick={() => showSection('payments')}>View list <ArrowUpRight size={14}/></button>}/>{invoices.length ? <div className="project-list">{invoices.slice(0, 4).map(invoice => <PaymentRow key={invoice.id} invoice={invoice} daysUntil={daysUntil} waiting={invoice.status === 'pending' && paymentWaitsForDelivery(state, invoice)}/>)}</div> : <Empty title="No invoices recorded" description="Invoices for this project will appear here." icon={Wallet}/>}</Panel>
-      <Panel><SectionHead title="This week" subtitle="A report draft from live project records" action={<Button variant="ghost" onClick={draftReport}>Draft report</Button>}/><div className="project-report-tease"><span className="project-report-icon"><ClipboardList size={19}/></span><p>{reports[0]?.summary || `${tasks.length} tasks tracked · ${vendors.length} vendor slots · ${openRequests.length} requests need a response.`}</p></div><button className="project-inline-link" onClick={() => showSection('reports')}>Open weekly reports <ArrowUpRight size={14}/></button></Panel>
-    </div>}
-    {tab === 'vendors' && <div className="feature-stack">
-      {conflicts.length > 0 && <Panel className="project-conflicts"><SectionHead title="Schedule conflicts" subtitle="Overlapping bookings at the same location"/><div className="project-conflict-list">{conflicts.map(({ a, b, location, date }) => <div className="project-conflict-row" key={`${a.id}-${b.id}-${date}`}><CircleAlert size={16}/><span><b>{location}</b><small>{a.vendor} · {a.title} and {b.vendor} · {b.title} overlap from {fmtDate(date)}.</small></span></div>)}</div></Panel>}
-      <Panel><SectionHead title="Vendor schedule" subtitle="Site work windows and supplier appointments" action={<Button variant="secondary" icon={Plus} onClick={() => openModal('vendor')}>Add slot</Button>}/>{vendors.length ? <div className="project-table-scroll"><table className="data-table"><thead><tr><th>Work window</th><th>Vendor</th><th>Dates</th><th>Location</th><th>Status</th><th/></tr></thead><tbody>{vendors.map(v => <tr key={v.id}><td><b>{v.title}</b></td><td>{v.vendor}</td><td>{fmtDate(v.start)} – {fmtDate(v.end)}</td><td>{v.location}</td><td><Badge tone={statusTone[v.status] || 'neutral'}>{v.status}</Badge></td><td><button className="text-button" onClick={() => openModal('vendor', v)}>Edit</button></td></tr>)}</tbody></table></div> : <Empty title="No site slots yet" description="Add a supplier work window for the project site." icon={CalendarDays} action={<Button onClick={() => openModal('vendor')}>Add vendor slot</Button>}/>}</Panel>
-      <Panel><SectionHead title="Supplier deliveries" subtitle="Each item has its own due date and confirmation" action={<Button variant="primary" icon={Plus} onClick={() => startDelivery()}>Add delivery</Button>}/>{deliveries.length ? <div className="project-table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Supplier</th><th>Due</th><th>Status</th><th>Reminder</th><th/></tr></thead><tbody>{deliveries.map(d => <tr key={d.id}><td><b>{d.title}</b>{d.note && <small className="project-cell-note">{d.note}</small>}</td><td>{d.vendor}</td><td>{fmtDate(d.due)}</td><td><Badge tone={statusTone[d.status] || 'neutral'}>{d.status}</Badge></td><td>{d.status === 'pending' && daysUntil(d.due) <= (d.reminderDays ?? 3) ? <span className="project-delivery-alert"><CircleAlert size={13}/>{daysUntil(d.due) < 0 ? 'Overdue · unconfirmed' : daysUntil(d.due) === 0 ? 'Due today · unconfirmed' : `Reminder · ${daysUntil(d.due)}d`}</span> : <span className="muted small">{d.status === 'confirmed' || d.status === 'delivered' ? 'Confirmed' : 'Scheduled'}</span>}</td><td className="project-actions-cell"><button className="text-button" onClick={() => startDelivery(d)}>Edit</button>{d.status === 'pending' && <button className="text-button" onClick={() => confirmDelivery(d)}>Confirm</button>}</td></tr>)}</tbody></table></div> : <Empty title="No supplier deliveries" description="Track multiple items per supplier with separate dates and confirmation." icon={CalendarDays} action={<Button onClick={() => startDelivery()}>Add first delivery</Button>}/>}</Panel>
-    </div>}
-    {tab === 'contracts' && <Panel><SectionHead title="Project contracts" subtitle="Agreement scope, supplier, reference and start / expiry dates" action={<Button variant="primary" icon={Plus} onClick={() => openModal('contract')}>Add contract</Button>}/>{contracts.length ? <div className="project-list">{contracts.map(c => <article className="project-contract" key={c.id}><div className="project-contract__icon"><FileText size={18}/></div><div className="project-list-main"><b>{c.title}</b><small>{c.vendor || 'Supplier not specified'} · {c.reference || 'No reference'} · {fmtDate(c.start)} – {fmtDate(c.end)}</small></div><Badge tone={statusTone[c.status] || 'neutral'}>{c.status}</Badge><button className="project-inline-link" onClick={() => openModal('contract', c)}>Edit</button></article>)}</div> : <Empty title="No contracts recorded" description="Add an agreement with its start and expiry dates." icon={FileText}/>}</Panel>}
-    {tab === 'reports' && <section className="project-reports" aria-label="Weekly reports">
-      <SectionHead title="Weekly site reports" subtitle="Edit a draft, then submit it for office review." action={<Button variant="primary" icon={Plus} onClick={draftReport}>Create draft</Button>}/>
-      {reports.length ? <div className="project-report-list">{[...reports].sort((a,b) => Number(b.id === focus?.id) - Number(a.id === focus?.id) || b.date.localeCompare(a.date)).map(r => {
-        const pending = r.reviewStatus === 'pending';
-        return <article className="project-report-card" data-current={r.id === focus?.id} key={r.id}>
-          <div className="project-report-card__top"><div><time dateTime={r.date}>{fmtDate(r.date, { year: true })}</time><h3>{r.title}</h3></div><Badge tone={r.status === 'draft' ? 'neutral' : 'blue'}>{r.status === 'draft' ? 'Draft' : pending ? 'Awaiting approval' : r.reviewStatus === 'approved' ? 'Approved' : 'Submitted'}</Badge></div>
-          <p>{r.summary}</p><div className="project-report-card__foot"><span>Progress <b>{r.progress}%</b></span>
-            {r.reviewedBy && <span className="project-review-state">Approved by {r.reviewedBy}</span>}
-            {pending && REVIEWERS.includes(state.viewer) && <Button variant="primary" icon={Check} onClick={() => approveReport(r)}>Approve report</Button>}
-            {pending && !REVIEWERS.includes(state.viewer) && <span className="project-review-state">With the studio lead and project manager</span>}
-            {r.status === 'draft' && <div className="project-report-actions"><Button variant="ghost" onClick={() => { setEditing(r); setReportDraft({ title: r.title, summary: r.summary, progress: r.progress }); setModal('edit-report'); }}>Edit draft</Button><Button variant="secondary" icon={Send} onClick={() => publishReport(r)}>Submit report</Button></div>}
-          </div>
-        </article>;
-      })}</div> : <Empty title="No reports yet" description="Start with a draft from this project’s records." icon={ClipboardList}/>}
-    </section>}
-    {tab === 'payments' && <Panel>
-      <SectionHead title="Project payments" subtitle="Supplier instalments and reminders" action={<Button variant="primary" icon={Plus} disabled={!contracts.length} onClick={() => { setPaymentForm({ contractId: contracts[0]?.id || '', deliveryId: '', title: '', amount: '', due: addDays(DEMO_TODAY, 14) }); setModal('payment'); }}>Add instalment</Button>}/>
-      {invoices.length ? <div className="project-table-scroll"><table className="data-table">
-        <thead><tr><th>Instalment</th><th>Amount</th><th>Due date</th><th>Reminder</th><th>Status</th></tr></thead>
-        <tbody>{invoices.map(i => {
-          const waiting = i.status === 'pending' && paymentWaitsForDelivery(state, i);
-          const delivery = deliveries.find(d => d.id === i.deliveryId);
-          return <tr key={i.id}><td><b>{i.title}</b>{i.owner && <small className="project-cell-note">{i.owner}</small>}{delivery && <small className="project-cell-note">Delivery: {delivery.title}</small>}</td><td>{currency(i.amount)}</td><td>{fmtDate(i.due)}</td>
-            <td><Reminder invoice={i} days={daysUntil(i.due)} waiting={waiting} defaultDays={state.preferences?.remindBefore ?? 3} onChange={value => setInvoiceReminder(i, value)}/></td>
-            <td><div className="project-payment-status"><Badge tone={statusTone[i.status] || 'neutral'}>{waiting ? 'Waiting for delivery' : i.status}</Badge><button className="text-button" onClick={() => setInvoiceStatus(i)}>{i.status === 'paid' ? 'Mark pending' : 'Mark paid'}</button></div></td>
-          </tr>;
-        })}</tbody>
-      </table></div> : <Empty title="No instalments yet" description="Add a supplier instalment against an existing contract." icon={Wallet}/>}
-    </Panel>}
-    {tab === 'requests' && <Panel><SectionHead title="RFI / RFC desk" subtitle="Route a question or confirmation request and track the answer" action={<Button variant="primary" icon={Plus} onClick={() => setModal('request')}>New request</Button>}/>{requests.length ? <RequestList items={requests} reply={reply} setReply={setReply} answer={answerRequest} go={studioLead ? go : undefined}/> : <Empty title="No open threads" description="Create an RFI or RFC and choose Design or Production as the destination." icon={Send} action={<Button onClick={() => setModal('request')}>Create request</Button>}/>}</Panel>}
-    {modal === 'contract' || modal === 'vendor' ? <Modal title={`${editing ? 'Edit' : 'Add'} ${modal === 'contract' ? 'project contract' : 'vendor slot'}`} description="Keep key dates and field details together." onClose={() => setModal('')}><form className="feature-stack" onSubmit={saveRecord}><Field label={modal === 'contract' ? 'Contract / scope title' : 'Delivery or work item'} required><input autoFocus required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={modal === 'contract' ? 'e.g. Marble supply agreement' : 'e.g. Site installation · phase 1'}/></Field>{modal === 'contract' ? <><Field label="Supplier (optional)"><input value={form.vendor} onChange={(e) => setForm({ ...form, vendor: e.target.value })} placeholder="Supplier name"/></Field><Field label="Contract reference"><input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Contract number"/></Field></> : <><Field label="Vendor / supplier" required><input required value={form.vendor} onChange={(e) => setForm({ ...form, vendor: e.target.value })} placeholder="Company name"/></Field><Field label="Location"><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })}/></Field></>}<div className="form-grid"><Field label="Start date" required><input type="date" required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })}/></Field><Field label={modal === 'contract' ? 'Contract expiry' : 'Work window end'} required><input type="date" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })}/></Field></div>{modal === 'vendor' && overlap && <div className="project-overlap-warning" role="status"><CircleAlert size={17}/><span><b>Dates overlap another vendor slot.</b> Check availability at this location before saving. This demo flags date overlap as a review prompt; it does not block the schedule.</span></div>}<Field label="Note"><textarea rows="3" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Scope, delivery note or follow-up"/></Field><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">{editing ? 'Save changes' : 'Add to project'}</Button></div></form></Modal> : null}
-    {modal === 'request' && <Modal title="New interdepartmental request" description="RFI = Request for Information · RFC = Request for Confirmation. The destination team sees this in its shared request list." onClose={() => setModal('')}>
-      <form className="feature-stack" onSubmit={addRequest}>
-        <div className="form-grid"><Field label="Request type"><select value={requestForm.type} onChange={e => setRequestForm({ ...requestForm, type: e.target.value })}><option value="RFI">RFI · Request for Information</option><option value="RFC">RFC · Request for Confirmation</option></select></Field><Field label="Send to"><select value={requestForm.to} onChange={e => setRequestForm({ ...requestForm, to: e.target.value, assignee: '' })}><option value="design">Design</option><option value="production">Production</option></select></Field></div>
-        <Field label="Recipient (optional)"><select value={requestForm.assignee} onChange={e => setRequestForm({ ...requestForm, assignee: e.target.value })}><option value="">Anyone on the team</option>{TEAM_MEMBERS[requestForm.to].map(person => <option key={person} value={person}>{recipientLabel(person)}</option>)}</select></Field>
-        <Field label="Response due (optional)" hint="Adds a reminder to the shared desk and calendar."><input type="date" value={requestForm.due || ''} onChange={e => setRequestForm({ ...requestForm, due: e.target.value })}/></Field>
-        <Field label="Subject" required><input required autoFocus value={requestForm.title} onChange={e => setRequestForm({ ...requestForm, title: e.target.value })} placeholder="What information or confirmation is needed?"/></Field>
-        <Field label="Details" required hint="Add enough context for the receiving team to respond."><textarea required rows="4" value={requestForm.detail} onChange={e => setRequestForm({ ...requestForm, detail: e.target.value })} placeholder="Your question or the item that needs confirmation"/></Field>
-        <div className="form-actions"><Button onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit" icon={Send}>Route request</Button></div>
-      </form>
-    </Modal>}
-    {modal === 'delivery' && <Modal title={editing ? 'Edit supplier delivery' : 'Add supplier delivery'} description="Track each supplied item separately. Unconfirmed items remind the team three days before due." onClose={() => setModal('')}>
-      <form className="feature-stack" onSubmit={saveDelivery}>
-        <Field label="Supplier" required><input required value={deliveryForm.vendor} onChange={e => setDeliveryForm({ ...deliveryForm, vendor: e.target.value })} placeholder="Supplier name"/></Field>
-        <Field label="Delivery item" required><input required autoFocus value={deliveryForm.title} onChange={e => setDeliveryForm({ ...deliveryForm, title: e.target.value })} placeholder="e.g. Cement · 40 bags"/></Field>
-        <div className="form-grid"><Field label="Delivery due" required><input type="date" required value={deliveryForm.due} onChange={e => setDeliveryForm({ ...deliveryForm, due: e.target.value })}/></Field><Field label="Reminder days before"><input type="number" min="0" value={deliveryForm.reminderDays ?? 3} onChange={e => setDeliveryForm({ ...deliveryForm, reminderDays: e.target.value })}/></Field></div>
-        <Field label="Owner"><select value={deliveryForm.owner} onChange={e => setDeliveryForm({ ...deliveryForm, owner: e.target.value })}>{teamOwners('project', editing?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
-        <Field label="Note"><textarea rows="3" value={deliveryForm.note} onChange={e => setDeliveryForm({ ...deliveryForm, note: e.target.value })}/></Field>
-        <div className="form-actions"><Button onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">Save delivery</Button></div>
-      </form>
-    </Modal>}
-    {modal === 'edit-report' && <Modal title="Edit weekly report draft" description="Review the site update before submitting it to the shared record." onClose={() => setModal('')}><form className="feature-stack" onSubmit={saveReport}><Field label="Report title" required><input required value={reportDraft.title} onChange={(e) => setReportDraft({ ...reportDraft, title: e.target.value })}/></Field><Field label="Progress (%)" required><input required type="number" min="0" max="100" value={reportDraft.progress} onChange={(e) => setReportDraft({ ...reportDraft, progress: e.target.value })}/></Field><Field label="Weekly summary" required><textarea required rows="5" value={reportDraft.summary} onChange={(e) => setReportDraft({ ...reportDraft, summary: e.target.value })}/></Field><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">Save draft</Button></div></form></Modal>}
-    {modal === 'payment' ? <Modal title="Add contract instalment" description="Flexible payment milestones—for example, a deposit and balance." onClose={() => setModal('')}><form className="feature-stack" onSubmit={savePayment}><Field label="Vendor contract" required><select required value={paymentForm.contractId} onChange={(e) => setPaymentForm({ ...paymentForm, contractId: e.target.value })}><option value="">Choose a supplier contract</option>{contracts.map((c) => <option key={c.id} value={c.id}>{c.title}{c.vendor ? ` · ${c.vendor}` : ''}</option>)}</select></Field><Field label="Related delivery (optional)" hint="Due reminders pause until this delivery is confirmed."><select value={paymentForm.deliveryId || ''} onChange={e => setPaymentForm({ ...paymentForm, deliveryId: e.target.value })}><option value="">No linked delivery</option>{deliveries.map(d => <option key={d.id} value={d.id}>{d.title} · {d.vendor} · {fmtDate(d.due)}</option>)}</select></Field><Field label="Instalment name" required><input required autoFocus value={paymentForm.title} onChange={(e) => setPaymentForm({ ...paymentForm, title: e.target.value })} placeholder="Deposit, progress payment, balance…"/></Field><div className="form-grid"><Field label="Amount (IDR)" required><input required type="number" min="0" value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}/></Field><Field label="Due date" required><input required type="date" value={paymentForm.due} onChange={(e) => setPaymentForm({ ...paymentForm, due: e.target.value })}/></Field></div><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setModal('')}>Cancel</Button><Button variant="primary" type="submit">Add instalment</Button></div></form></Modal> : null}
-  </div>;
+function Dates({ start, end, year = false }) {
+  const range = end && end !== start;
+  const spansYears = range && start?.slice(0, 4) !== end.slice(0, 4);
+  return <><time dateTime={start}>{fmtDate(start, { year: spansYears || (year && !range) })}</time>{range && <> – <time dateTime={end}>{fmtDate(end, { year: year || spansYears })}</time></>}</>;
 }
 
-function PaymentRow({ invoice, daysUntil, waiting }) { const n = daysUntil(invoice.due); return <article className="project-list-row"><span className="project-payment-icon"><Wallet size={16}/></span><div className="project-list-main"><b>{invoice.title}</b><small>{currency(invoice.amount)} · due {fmtDate(invoice.due)}</small></div><span className={`project-due-label ${n < 0 && invoice.status === 'pending' && !waiting ? 'is-overdue' : ''}`}>{invoice.status === 'paid' ? 'Settled' : waiting ? 'Waiting for delivery' : n < 0 ? `${Math.abs(n)}d overdue` : n === 0 ? 'Due today' : `${n}d left`}</span></article>; }
-function Reminder({ invoice, days, defaultDays, waiting, onChange }) { const threshold = invoice.reminderDays ?? defaultDays; return <label className="project-reminder-setting"><span className={waiting ? 'project-payment-held' : invoice.status === 'pending' && days <= threshold ? 'project-delivery-alert' : 'muted small'}>{waiting ? 'Reminder paused' : invoice.status !== 'pending' ? 'Paused' : days < 0 ? `${Math.abs(days)}d overdue` : days === 0 ? 'Due today' : days <= threshold ? 'Reminder due' : `${days}d left`}</span><span className="muted small">Remind</span><input aria-label={`Reminder days before ${invoice.title}`} type="number" min="0" placeholder={String(defaultDays)} value={invoice.reminderDays ?? ''} onChange={e => onChange(e.target.value)} /></label>; }
-function RequestList({ items, reply, setReply, answer, go }) {
-  return <div className="project-requests">{items.map(item => <article className="project-request-card" key={item.id}>
-    <div className="project-request-top"><div className="project-request-tags"><Badge tone={item.type === 'RFC' ? 'purple' : 'blue'}>{item.type}</Badge><span className="project-request-number">{item.number}</span></div><Badge tone={statusTone[item.status] || 'neutral'}>{item.status}</Badge></div>
-    <h3>{item.title}</h3><p>{item.detail}</p>
-    <div className="project-request-route"><Avatar name={divisionLabel[item.from] || item.from}/> <b>{divisionLabel[item.from] || item.from}</b><ArrowUpRight size={14}/>{go && item.to !== 'project' ? <button className="project-route-link" onClick={() => go(item.to, { kind: 'request', id: item.id, tab: 'requests' })}>{divisionLabel[item.to] || item.to}</button> : <b>{divisionLabel[item.to] || item.to}</b>}{item.assignee && <span>· {recipientLabel(item.assignee)}</span>}{item.due && <span>· Due {fmtDate(item.due)}</span>}</div>
-    {item.status === 'answered' ? <div className="project-answer"><Check size={16}/><div><b>{item.decision === 'confirmed' ? 'Confirmed' : item.decision === 'revision' ? 'Changes requested' : 'Answered'} · {recipientLabel(item.answeredBy || divisionLabel[item.to])}</b><p>{item.reply}</p></div></div>
-      : item.to !== 'project' ? <div className="project-waiting">Waiting for a reply from {divisionLabel[item.to]}.</div>
-        : <form className="project-response" onSubmit={e => { e.preventDefault(); answer(item, new FormData(e.currentTarget).get('outcome')); }}>
-          {item.type === 'RFC' && <Field label="Outcome"><select name="outcome" defaultValue="confirmed"><option value="confirmed">Confirm</option><option value="revision">Request changes</option></select></Field>}
-          <textarea aria-label={`Answer ${item.number}`} rows="2" value={reply[item.id] || ''} onChange={e => setReply(all => ({ ...all, [item.id]: e.target.value }))} placeholder="Write a reply…" maxLength={700}/><Button type="submit" disabled={!reply[item.id]?.trim()}>Send answer</Button>
-        </form>}
-  </article>)}</div>;
+function TextLink({ href, children }) {
+  return <a className="project-text-link" href={href}>
+    {children}<ChevronRight size={16} aria-hidden="true"/>
+  </a>;
+}
+
+function LogSection({ title, action, children }) {
+  return <section className="project-log-section" aria-label={title}>
+    <header className="project-log-heading"><h2>{title}</h2>{action}</header>
+    {children}
+  </section>;
+}
+
+function RegisterRow({ href, onClick, date, title, detail, status, tone }) {
+  const content = <>
+    {date && <span className="project-register-date">{date}</span>}
+    <span className="project-register-copy">
+      <strong>{title}</strong>
+      {detail && <span className="project-register-detail">{detail}</span>}
+      {status && <span className="project-register-status" data-tone={tone}>{status}</span>}
+    </span>
+    <ChevronRight className="project-register-arrow" size={18} aria-hidden="true"/>
+  </>;
+  const props = { className: 'project-register-row', 'data-dated': Boolean(date) };
+  return <li>{href ? <a {...props} href={href}>{content}</a> : <button {...props} type="button" onClick={onClick}>{content}</button>}</li>;
+}
+
+function Facts({ items }) {
+  return <dl className="project-facts">{items.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+function RecordFrame({ title, subtitle, children }) {
+  useEffect(() => { window.scrollTo({ top: 0 }); }, []);
+  return <article className="project-record">
+    <FolioHead title={title} subtitle={subtitle}/>
+    {children}
+  </article>;
+}
+
+function EmptyLine({ children }) {
+  return <p className="project-empty-line">{children}</p>;
+}
+
+function deliveryStatus(delivery) {
+  if (delivery.status !== 'pending') return { status: statusLabel(delivery.status) };
+  const days = daysBetween(DEMO_TODAY, delivery.due);
+  if (days < 0) return { status: 'Overdue · not confirmed', tone: 'red' };
+  if (days === 0) return { status: 'Due today · not confirmed', tone: 'amber' };
+  if (days <= (delivery.reminderDays ?? 3)) return { status: `Confirm delivery · due in ${days}d`, tone: 'amber' };
+  return { status: 'Not confirmed' };
+}
+
+function paymentStatus(state, invoice) {
+  if (invoice.status === 'paid') return { status: 'Paid' };
+  if (paymentWaitsForDelivery(state, invoice)) return { status: 'Waiting for delivery confirmation', waiting: true };
+  const days = daysBetween(DEMO_TODAY, invoice.due);
+  if (days < 0) return { status: `${Math.abs(days)}d overdue`, tone: 'red' };
+  if (days === 0) return { status: 'Due today', tone: 'amber' };
+  if (days <= (invoice.reminderDays ?? state.preferences?.remindBefore ?? 3)) return { status: `Due in ${days}d`, tone: 'amber' };
+  return { status: 'Pending' };
+}
+
+const overlapEnd = ({ a, b }) => a.end < b.end ? a.end : b.end;
+function ConflictRow({ conflict }) {
+  const { a, b, date, location } = conflict;
+  return <RegisterRow href={projectHref('vendors', b.id, 'vendor')}
+    date={<Dates start={date} end={overlapEnd(conflict)}/>} title={`${location} booking conflict`}
+    detail={`${a.vendor} overlaps ${b.vendor}`} status="Review overlap" tone="amber"/>;
+}
+
+function scheduleItems(vendors, deliveries) {
+  return [
+    ...vendors.map(record => ({ kind: 'vendor', record, date: record.start, end: record.end })),
+    ...deliveries.map(record => ({ kind: 'delivery', record, date: record.due, end: record.due })),
+  ].sort((a, b) => byDate(a.date, b.date) || a.record.title.localeCompare(b.record.title));
+}
+
+function ScheduleRows({ items }) {
+  return <ul className="project-register">{items.map(({ kind, record, date, end }) =>
+    <RegisterRow key={`${kind}-${record.id}`} href={projectHref('vendors', record.id, kind)} date={<Dates start={date} end={end}/>}
+      title={record.title} detail={[record.vendor, kind === 'delivery' ? record.owner : record.location].filter(Boolean).join(' · ')}
+      {...(kind === 'delivery' ? deliveryStatus(record) : { status: record.status === 'done' ? 'Work window · Done' : 'Work window' })}/>
+  )}</ul>;
+}
+
+function ReportRow({ report, canApprove }) {
+  return <RegisterRow href={projectHref('reports', report.id)} date={<Dates start={report.date} year/>} title={report.title}
+    detail={[`${report.progress}% progress`, report.reviewedBy && `Approved by ${report.reviewedBy}`].filter(Boolean).join(' · ')}
+    status={reportStatus(report)} tone={canApprove && report.reviewStatus === 'pending' ? 'amber' : undefined}/>;
+}
+
+function SiteDaybook({ state, project, schedule, conflicts, latestReport, requests, canApprove }) {
+  const through = addDays(DEMO_TODAY, 6);
+  const nearTerm = schedule.filter(({ record, date, end }) => end >= DEMO_TODAY && date <= through && !['done', 'delivered'].includes(record.status));
+  const upcomingConflicts = conflicts.filter(conflict => conflict.date <= through && overlapEnd(conflict) >= DEMO_TODAY);
+  const alerts = getAlerts(state, project.id).filter(alert => alert.division === 'project' && ['delivery', 'invoice', 'contract', 'request'].includes(alert.kind));
+  const toRow = alert => <RegisterRow key={alert.id} href={projectHref(alert.tab, alert.itemId, alert.kind)} date={<Dates start={alert.date}/>}
+    title={alert.title} detail={alert.body} status={alert.label} tone={alert.tone}/>;
+  const followUps = [
+    ...alerts.filter(alert => alert.urgent === 0).map(toRow),
+    ...upcomingConflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>),
+    ...alerts.filter(alert => alert.urgent !== 0 && alert.kind === 'delivery').map(toRow),
+    ...alerts.filter(alert => alert.urgent !== 0 && alert.kind !== 'delivery').map(toRow),
+  ];
+  const incoming = requests.filter(request => request.to === 'project' && request.status === 'open').length;
+  const waiting = requests.filter(request => request.from === 'project' && request.status === 'open').length;
+
+  return <>
+    <FolioHead title="Site delivery" subtitle={[`${dateParts(DEMO_TODAY, { weekday: 'short' })} ${fmtDate(DEMO_TODAY, { year: true })}`, project.location].filter(Boolean).join(' · ')}/>
+    {followUps.length > 0 && <LogSection title="Needs attention">
+      <ul className="project-register">{followUps.slice(0, 2)}</ul>
+      {followUps.length > 2 && <details className="project-disclosure"><summary>Show {followUps.length - 2} more follow-ups</summary><ul className="project-register">{followUps.slice(2)}</ul></details>}
+    </LogSection>}
+    <LogSection title="Next 7 days" action={<TextLink href={projectHref('vendors')}>Vendor schedule</TextLink>}>
+      {nearTerm.length ? <ScheduleRows items={nearTerm}/> : <EmptyLine>No work windows or deliveries booked in the next seven days.</EmptyLine>}
+    </LogSection>
+    <LogSection title="Latest report" action={<TextLink href={projectHref('reports')}>Weekly reports</TextLink>}>
+      {latestReport ? <ul className="project-register"><ReportRow report={latestReport} canApprove={canApprove}/></ul> : <EmptyLine>No weekly report yet. Create a draft from the site records in Weekly reports.</EmptyLine>}
+    </LogSection>
+    <LogSection title="Team requests">
+      <ul className="project-register"><RegisterRow href={projectHref('requests')} title="RFI / RFC" detail={`${incoming} needing our reply · ${waiting} waiting on another team`}/></ul>
+    </LogSection>
+  </>;
+}
+
+function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) {
+  const [filter, setFilter] = useState('all');
+  if (focus.id) {
+    const item = items.find(item => item.record.id === focus.id && (!focus.kind || item.kind === focus.kind));
+    if (!item) return <RecordFrame title="Schedule entry unavailable" subtitle="This entry isn't listed for the active site."/>;
+    const { kind, record, date, end } = item;
+    const delivery = kind === 'delivery';
+    const relevantConflicts = conflicts.filter(({ a, b }) => a.id === record.id || b.id === record.id);
+    const { status, tone } = delivery ? deliveryStatus(record) : { status: statusLabel(record.status) };
+    const canConfirm = delivery && record.status === 'pending';
+    return <RecordFrame title={record.title} subtitle={delivery ? 'Supplier delivery' : relevantConflicts.length ? 'Work window · Schedule conflict' : 'Work window'}>
+      <Facts items={[
+        ['Supplier', record.vendor], [delivery ? 'Delivery due' : 'Work dates', <Dates start={date} end={end} year/>],
+        ['Status', <span className="project-register-status" data-tone={tone}>{status}</span>], ['Location', record.location], ['Owner', record.owner],
+        ['Reminder', delivery && (record.reminderDays === 0 ? 'On the due date if not confirmed' : `${record.reminderDays ?? 3} days before if not confirmed`)],
+      ]}/>
+      {record.note && <p className="project-record-note">{record.note}</p>}
+      <div className="project-actions">
+        {canConfirm && <Button variant="primary" icon={Check} onClick={() => confirmDelivery(record)}>Confirm delivery</Button>}
+        <Button variant={canConfirm ? 'secondary' : 'primary'} onClick={() => openEditor(kind, record)}>{delivery ? 'Edit delivery' : 'Edit work window'}</Button>
+      </div>
+      {relevantConflicts.length > 0 && <LogSection title="Overlapping bookings">
+        <ul className="project-register">{relevantConflicts.map(conflict => {
+          const other = conflict.a.id === record.id ? conflict.b : conflict.a;
+          return <RegisterRow key={other.id} href={projectHref('vendors', other.id, 'vendor')}
+            date={<Dates start={conflict.date} end={overlapEnd(conflict)}/>} title={other.title}
+            detail={`${other.vendor} · ${conflict.location}`} status="Review other booking" tone="amber"/>;
+        })}</ul>
+      </LogSection>}
+    </RecordFrame>;
+  }
+
+  const shown = items.filter(item => filter === 'all' || item.kind === filter);
+  return <>
+    <FolioHead title="Vendor schedule" subtitle="Book site work and confirm individual supplier deliveries."
+      action={<Button variant="primary" icon={Plus} onClick={() => openEditor('delivery')}>Add delivery</Button>}/>
+    {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts">
+      <ul className="project-register">{conflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>)}</ul>
+    </LogSection>}
+    <div className="project-register-toolbar">
+      <label className="project-filter"><span>Show</span><select value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="all">All entries</option><option value="vendor">Work windows</option><option value="delivery">Deliveries</option>
+      </select></label>
+      <Button icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button>
+    </div>
+    <LogSection title={filter === 'vendor' ? 'Work windows' : filter === 'delivery' ? 'Supplier deliveries' : 'Schedule entries'}>
+      {shown.length ? <ScheduleRows items={shown}/> : <EmptyLine>No entries in this view.</EmptyLine>}
+    </LogSection>
+  </>;
+}
+
+function ReportsPage({ reports, focus, canApprove, newReport, submitReport, approveReport, editReport }) {
+  if (focus.id) {
+    const report = reports.find(item => item.id === focus.id);
+    if (!report) return <RecordFrame title="Report unavailable" subtitle="This report isn't listed for the active site."/>;
+    const draft = report.status === 'draft';
+    const pending = !draft && report.reviewStatus === 'pending';
+    return <RecordFrame title={report.title} subtitle={fmtDate(report.date, { year: true })}>
+      <Facts items={[
+        ['Status', reportStatus(report)], ['Progress', `${report.progress}%`],
+        ['Submitted by', report.submittedBy], ['Approved by', report.reviewedBy],
+      ]}/>
+      <div className="project-report-text"><p>{report.summary}</p></div>
+      {(draft || pending) && <p className="project-review-note">{draft ? 'Submit this draft for review by the Studio lead or Project manager.' : 'Awaiting review by the Studio lead or Project manager.'}</p>}
+      {draft && <div className="project-actions">
+        <Button variant="primary" icon={Send} onClick={() => submitReport(report)}>Submit report</Button>
+        <Button onClick={() => editReport(report)}>Edit draft</Button>
+      </div>}
+      {pending && canApprove && <div className="project-actions"><Button variant="primary" icon={Check} onClick={() => approveReport(report)}>Approve report</Button></div>}
+    </RecordFrame>;
+  }
+
+  const groups = [
+    [canApprove ? 'Needs your approval' : 'Awaiting approval', reports.filter(report => report.status !== 'draft' && report.reviewStatus === 'pending')],
+    ['Drafts', reports.filter(report => report.status === 'draft')],
+    ['Report history', reports.filter(report => report.status !== 'draft' && report.reviewStatus !== 'pending')],
+  ];
+  return <>
+    <FolioHead title="Weekly reports" subtitle="Site updates and their review status."
+      action={<Button variant="primary" icon={Plus} onClick={newReport}>Create draft</Button>}/>
+    {groups.map(([title, rows]) => rows.length > 0 && <LogSection key={title} title={title}>
+      <ul className="project-register">{rows.map(report => <ReportRow key={report.id} report={report} canApprove={canApprove}/>)}</ul>
+    </LogSection>)}
+    {!reports.length && <EmptyLine>No reports yet. Create a draft from this site’s records.</EmptyLine>}
+  </>;
+}
+
+function ContractsPage({ contracts, focus, openEditor }) {
+  if (focus.id) {
+    const contract = contracts.find(item => item.id === focus.id);
+    if (!contract) return <RecordFrame title="Contract unavailable" subtitle="This contract isn't listed for the active site."/>;
+    return <RecordFrame title={contract.title} subtitle="Project contract">
+      <Facts items={[
+        ['Supplier', contract.vendor], ['Reference', contract.reference], ['Status', statusLabel(contract.status)],
+        ['Starts', <Dates start={contract.start} year/>], ['Expires', <Dates start={contract.end} year/>],
+      ]}/>
+      {contract.note && <p className="project-record-note">{contract.note}</p>}
+      <div className="project-actions"><Button variant="primary" onClick={() => openEditor('contract', contract)}>Edit contract</Button></div>
+    </RecordFrame>;
+  }
+  return <>
+    <FolioHead title="Project contracts" subtitle="Supplier agreements, references, and expiry dates."
+      action={<Button variant="primary" icon={Plus} onClick={() => openEditor('contract')}>Add contract</Button>}/>
+    {contracts.length ? <LogSection title="Agreements by expiry"><ul className="project-register">{[...contracts].sort((a, b) => byDate(a.end, b.end)).map(contract =>
+      <RegisterRow key={contract.id} href={projectHref('contracts', contract.id, 'contract')} date={<Dates start={contract.end} year/>}
+        title={contract.title} detail={[contract.vendor, contract.reference].filter(Boolean).join(' · ')} status={statusLabel(contract.status)}/>
+    )}</ul></LogSection> : <EmptyLine>No contracts recorded for this site.</EmptyLine>}
+  </>;
+}
+
+function PaymentsPage({ state, invoices, contracts, deliveries, focus, openEditor, togglePaid, saveReminder }) {
+  if (focus.id) {
+    const invoice = invoices.find(item => item.id === focus.id);
+    if (!invoice) return <RecordFrame title="Payment unavailable" subtitle="This payment isn't listed for the active site."/>;
+    const { status, tone, waiting } = paymentStatus(state, invoice);
+    const paid = invoice.status === 'paid';
+    const contract = contracts.find(item => item.id === invoice.contractId);
+    const delivery = deliveries.find(item => item.id === invoice.deliveryId);
+    const defaultDays = state.preferences?.remindBefore ?? 3;
+    return <RecordFrame title={invoice.title} subtitle="Supplier instalment">
+      <Facts items={[
+        ['Amount', currency(invoice.amount)], ['Due date', <Dates start={invoice.due} year/>],
+        ['Status', <span className="project-register-status" data-tone={tone}>{status}</span>], ['Supplier', invoice.vendor || invoice.owner],
+        ['Contract', contract && <TextLink href={projectHref('contracts', contract.id, 'contract')}>{contract.title}</TextLink>],
+        ['Related delivery', delivery && <TextLink href={projectHref('vendors', delivery.id, 'delivery')}>{delivery.title}</TextLink>],
+      ]}/>
+      {waiting && <p className="project-review-note">Payment reminders are paused until the linked delivery is confirmed.</p>}
+      {invoice.note && <p className="project-record-note">{invoice.note}</p>}
+      <div className="project-actions"><Button variant={paid ? 'secondary' : 'primary'} onClick={() => togglePaid(invoice)}>{paid ? 'Mark pending' : 'Mark paid'}</Button></div>
+      <details className="project-disclosure project-payment-settings"><summary>Reminder settings</summary>
+        <form className="project-reminder-form" onSubmit={event => {
+          event.preventDefault();
+          saveReminder(invoice, new FormData(event.currentTarget).get('days'));
+        }}>
+          <Field label="Remind before (days)" hint={`Blank uses the ${defaultDays}-day default. Enter 0 to start on the due date.`}>
+            <input name="days" type="number" min="0" defaultValue={invoice.reminderDays ?? ''} placeholder={String(defaultDays)}/>
+          </Field>
+          <Button type="submit">Save reminder</Button>
+        </form>
+      </details>
+    </RecordFrame>;
+  }
+  const sorted = [...invoices].sort((a, b) => Number(a.status === 'paid') - Number(b.status === 'paid') || byDate(a.due, b.due));
+  return <>
+    <FolioHead title="Project payments" subtitle="Supplier instalments, due dates, and delivery-linked reminders."
+      action={contracts.length > 0 && <Button variant="primary" icon={Plus} onClick={() => openEditor('payment')}>Add instalment</Button>}/>
+    {!contracts.length && <TextLink href={projectHref('contracts')}>Add a contract before creating an instalment</TextLink>}
+    {sorted.length ? <LogSection title="Instalments"><ul className="project-register">{sorted.map(invoice =>
+      <RegisterRow key={invoice.id} href={projectHref('payments', invoice.id, 'invoice')} date={<Dates start={invoice.due} year/>}
+        title={invoice.title} detail={[currency(invoice.amount), invoice.vendor || invoice.owner].filter(Boolean).join(' · ')} {...paymentStatus(state, invoice)}/>
+    )}</ul></LogSection> : <EmptyLine>No instalments recorded for this site.</EmptyLine>}
+  </>;
+}
+
+function SitesPage({ sites, current, selectProject }) {
+  return <>
+    <FolioHead title="Sites" subtitle="Open a site to see its schedule, reports, and records."/>
+    <LogSection title="Site directory"><ul className="project-register">{sites.map(site =>
+      <RegisterRow key={site.id} title={site.name} detail={[site.location, site.type || site.projectType || 'Interior project', site.client].filter(Boolean).join(' · ')}
+        status={<>{site.id === current && 'Current site · '}Target handover <Dates start={site.targetHandover || site.handover || site.due} year/></>}
+        onClick={() => selectProject(site.id, 'project')}/>
+    )}</ul></LogSection>
+  </>;
+}
+
+function readFields(event) {
+  event.preventDefault();
+  return Object.fromEntries(new FormData(event.currentTarget));
+}
+
+function FormActions({ onClose, label }) {
+  return <div className="project-actions project-form-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary">{label}</Button></div>;
+}
+
+function TermsForm({ kind, record, project, vendors, onSave, onClose }) {
+  const contract = kind === 'contract';
+  const [location, setLocation] = useState(record?.location || project.location || '');
+  const [start, setStart] = useState(record?.start || DEMO_TODAY);
+  const [end, setEnd] = useState(record?.end || addDays(DEMO_TODAY, 30));
+  const place = location.trim().toLowerCase();
+  const overlaps = !contract && place && start && end && start <= end && vendors.some(v =>
+    v.id !== record?.id && v.status !== 'done' && v.location?.trim().toLowerCase() === place && v.start <= end && v.end >= start);
+  return <form className="project-form" onSubmit={event => {
+    const fields = readFields(event);
+    const title = fields.title.trim();
+    const vendor = fields.vendor.trim();
+    if (!title || (!contract && !vendor) || start > end) return;
+    onSave({ title, vendor, start, end, note: fields.note, ...(contract ? { reference: fields.reference } : { location: location.trim() }) });
+  }}>
+    <Field label={contract ? 'Contract / scope title' : 'Work item'} required><input name="title" autoFocus required defaultValue={record?.title || ''}/></Field>
+    <Field label={contract ? 'Supplier (optional)' : 'Vendor / supplier'} required={!contract}><input name="vendor" required={!contract} defaultValue={record?.vendor || ''}/></Field>
+    {contract ? <Field label="Contract reference"><input name="reference" defaultValue={record?.reference || ''}/></Field>
+      : <Field label="Location"><input value={location} onChange={event => setLocation(event.target.value)}/></Field>}
+    <div className="project-form-dates">
+      <Field label="Start date" required><input type="date" required value={start} onChange={event => setStart(event.target.value)}/></Field>
+      <Field label={contract ? 'Contract expiry' : 'Work window end'} required><input type="date" required min={start} value={end} onChange={event => setEnd(event.target.value)}/></Field>
+    </div>
+    {overlaps && <p className="project-overlap-warning" role="status"><CircleAlert size={18} aria-hidden="true"/><span><strong>Dates overlap another vendor booking.</strong> Check access at this location before saving.</span></p>}
+    <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    <FormActions onClose={onClose} label={contract ? 'Save contract' : 'Save work window'}/>
+  </form>;
+}
+
+function DeliveryForm({ record, viewer, vendors, onSave, onClose }) {
+  const owner = TEAM_MEMBERS.project.includes(viewer) ? viewer : 'Dimas';
+  return <form className="project-form" onSubmit={event => {
+    const { title, vendor, reminderDays, ...fields } = readFields(event);
+    if (!title.trim() || !vendor.trim()) return;
+    onSave({ ...fields, title: title.trim(), vendor: vendor.trim(), reminderDays: Number(reminderDays || 3) });
+  }}>
+    <Field label="Supplier" required><input name="vendor" required defaultValue={record?.vendor || vendors[0]?.vendor || ''}/></Field>
+    <Field label="Delivery item" required><input name="title" autoFocus required defaultValue={record?.title || ''} placeholder="e.g. Kitchen worktop slabs"/></Field>
+    <div className="project-form-dates">
+      <Field label="Delivery due" required><input name="due" type="date" required defaultValue={record?.due || addDays(DEMO_TODAY, 7)}/></Field>
+      <Field label="Reminder days before" hint="For unconfirmed items. Enter 0 for the due date."><input name="reminderDays" type="number" min="0" defaultValue={record?.reminderDays ?? 3}/></Field>
+    </div>
+    <Field label="Owner"><select name="owner" defaultValue={record?.owner || owner}>{teamOwners('project', record?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
+    <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    <FormActions onClose={onClose} label="Save delivery"/>
+  </form>;
+}
+
+function PaymentForm({ contracts, deliveries, onSave, onClose }) {
+  return <form className="project-form" onSubmit={event => {
+    const fields = readFields(event);
+    const contract = contracts.find(item => item.id === fields.contractId);
+    if (!contract || !fields.title.trim()) return;
+    onSave({ title: `${contract.title} · ${fields.title.trim()}`, amount: Number(fields.amount), due: fields.due, status: 'pending',
+      contractId: contract.id, deliveryId: fields.deliveryId || undefined, vendor: contract.vendor, owner: contract.vendor, note: 'Vendor contract instalment' });
+  }}>
+    <Field label="Vendor contract" required><select name="contractId" required defaultValue={contracts[0]?.id || ''}>
+      <option value="">Choose a supplier contract</option>{contracts.map(item => <option key={item.id} value={item.id}>{item.title}{item.vendor && ` · ${item.vendor}`}</option>)}
+    </select></Field>
+    <Field label="Related delivery (optional)" hint="Reminders pause until the delivery is confirmed."><select name="deliveryId" defaultValue="">
+      <option value="">No linked delivery</option>{deliveries.map(item => <option key={item.id} value={item.id}>{item.title} · {item.vendor} · {fmtDate(item.due)}</option>)}
+    </select></Field>
+    <Field label="Instalment name" required><input name="title" autoFocus required placeholder="Deposit, progress payment, balance…"/></Field>
+    <div className="project-form-dates">
+      <Field label="Amount (IDR)" required><input name="amount" type="number" min="0" required/></Field>
+      <Field label="Due date" required><input name="due" type="date" required defaultValue={addDays(DEMO_TODAY, 14)}/></Field>
+    </div>
+    <FormActions onClose={onClose} label="Add instalment"/>
+  </form>;
+}
+
+function ReportForm({ record, onSave, onClose }) {
+  return <form className="project-form" onSubmit={event => {
+    const { title, progress, summary } = readFields(event);
+    if (!title.trim() || !summary.trim()) return;
+    onSave({ title: title.trim(), progress: Number(progress), summary });
+  }}>
+    <Field label="Report title" required><input name="title" autoFocus required defaultValue={record.title}/></Field>
+    <Field label="Progress (%)" required><input name="progress" type="number" min="0" max="100" required defaultValue={record.progress}/></Field>
+    <Field label="Weekly summary" required><textarea name="summary" rows="6" required defaultValue={record.summary}/></Field>
+    <FormActions onClose={onClose} label="Save draft"/>
+  </form>;
+}
+
+const editorInfo = {
+  vendor: { noun: 'work window', collection: 'vendors', tab: 'vendors', status: 'scheduled' },
+  delivery: { noun: 'delivery', collection: 'deliveries', tab: 'vendors', status: 'pending' },
+  contract: { noun: 'contract', collection: 'projectContracts', tab: 'contracts', status: 'active' },
+  payment: { noun: 'contract instalment', collection: 'invoices', tab: 'payments', status: 'pending' },
+  report: { noun: 'weekly report draft', collection: 'reports', tab: 'reports', status: 'draft' },
+};
+
+export default function Project({ state, project, update, notify, go, focus = {}, selectProject }) {
+  const [tab] = teamSection('project', focus.tab);
+  const [editor, setEditor] = useState(null);
+  const openEditor = (kind, record) => setEditor({ kind, record });
+  const closeEditor = () => setEditor(null);
+  const inSite = item => item.projectId === project.id;
+  const contracts = state.projectContracts.filter(inSite);
+  const vendors = state.vendors.filter(inSite);
+  const deliveries = state.deliveries.filter(inSite);
+  const reports = state.reports.filter(inSite).sort((a, b) => byDate(b.date, a.date));
+  const invoices = state.invoices.filter(item => inSite(item) && item.division === 'project');
+  const requests = state.requests.filter(item => inSite(item) && (item.from === 'project' || item.to === 'project'));
+  const canApprove = REVIEWERS.includes(state.viewer);
+  const conflicts = vendorConflicts(vendors, project.id);
+
+  function findRecord(draft, collection, id) {
+    return draft[collection].find(item => item.id === id && inSite(item));
+  }
+
+  function saveEditor(fields) {
+    const { kind, record } = editor;
+    const { collection, tab: nextTab, status, noun } = editorInfo[kind];
+    const id = record?.id || uid(kind === 'payment' ? 'invoice' : kind);
+    const itemKind = kind === 'payment' ? 'invoice' : kind;
+    const title = record ? (kind === 'report' ? 'Weekly report draft updated' : `${noun[0].toUpperCase()}${noun.slice(1)} updated`) : `${noun[0].toUpperCase()}${noun.slice(1)} added`;
+    update(draft => {
+      if (record) {
+        const current = findRecord(draft, collection, id);
+        if (current && (kind !== 'report' || current.status === 'draft')) Object.assign(current, fields);
+      } else {
+        draft[collection].unshift({ id, projectId: project.id, status, ...fields, ...(kind === 'payment' && { division: 'project' }) });
+      }
+    }, recordNote(title, itemKind, id, nextTab, fields.title));
+    closeEditor();
+    if (!record) go('project', { tab: nextTab, id, kind: itemKind });
+  }
+
+  function newReport() {
+    const id = uid('report');
+    const tasks = state.tasks.filter(task => inSite(task) && task.division === 'project');
+    const done = tasks.filter(task => task.status === 'done').length;
+    const open = requests.filter(request => request.status === 'open').length;
+    update(draft => {
+      draft.reports.unshift({ id, projectId: project.id, title: `Weekly site report · ${fmtDate(DEMO_TODAY)}`, date: DEMO_TODAY,
+        progress: tasks.length ? Math.round(done / tasks.length * 100) : 0,
+        summary: `${done} of ${tasks.length} tasks complete. ${vendors.length} vendor slots tracked; ${open} requests awaiting a reply.`, status: 'draft' });
+    }, recordNote('Weekly report draft created', 'report', id, 'reports', 'Drafted from the project records.'));
+    go('project', { tab: 'reports', id });
+  }
+
+  function submitReport(report) {
+    if (report.status !== 'draft') return;
+    update(draft => {
+      const current = findRecord(draft, 'reports', report.id);
+      if (current?.status === 'draft') Object.assign(current, { status: 'published', reviewStatus: 'pending', submittedAt: DEMO_TODAY, submittedBy: state.viewer });
+    }, recordNote('Weekly report submitted', 'report', report.id, 'reports', report.title, { label: 'Approval needed', recipients: REVIEWERS }));
+  }
+
+  function approveReport(report) {
+    if (!canApprove || report.reviewStatus !== 'pending') return;
+    update(draft => {
+      const current = findRecord(draft, 'reports', report.id);
+      if (current?.status === 'published' && current.reviewStatus === 'pending') Object.assign(current, { reviewStatus: 'approved', reviewedBy: state.viewer });
+    }, recordNote('Weekly report approved', 'report', report.id, 'reports', report.title));
+  }
+
+  function confirmDelivery(delivery) {
+    update(draft => {
+      const current = findRecord(draft, 'deliveries', delivery.id);
+      if (current?.status === 'pending') current.status = 'confirmed';
+    }, recordNote('Delivery confirmed', 'delivery', delivery.id, 'vendors', `${delivery.title} · ${delivery.vendor}`));
+  }
+
+  function togglePaid(invoice) {
+    const status = invoice.status === 'paid' ? 'pending' : 'paid';
+    update(draft => {
+      const current = findRecord(draft, 'invoices', invoice.id);
+      if (current?.division === 'project') current.status = status;
+    }, recordNote(`Payment marked ${status}`, 'invoice', invoice.id, 'payments', invoice.title));
+  }
+
+  function saveReminder(invoice, value) {
+    update(draft => {
+      const current = findRecord(draft, 'invoices', invoice.id);
+      if (current?.division !== 'project') return;
+      if (value === '') delete current.reminderDays;
+      else current.reminderDays = Number(value);
+    }, null);
+    notify?.('Reminder setting saved');
+  }
+
+  const schedule = scheduleItems(vendors, deliveries);
+  const editorProps = editor && { record: editor.record, onSave: saveEditor, onClose: closeEditor };
+  return <div className="project-folio">
+    {tab === 'overview' && <SiteDaybook state={state} project={project} schedule={schedule} conflicts={conflicts}
+      latestReport={reports[0]} requests={requests} canApprove={canApprove}/>}
+    {tab === 'vendors' && <SchedulePage items={schedule} conflicts={conflicts} focus={focus} openEditor={openEditor} confirmDelivery={confirmDelivery}/>}
+    {tab === 'reports' && <ReportsPage reports={reports} focus={focus} canApprove={canApprove} newReport={newReport}
+      submitReport={submitReport} approveReport={approveReport} editReport={record => openEditor('report', record)}/>}
+    {tab === 'contracts' && <ContractsPage contracts={contracts} focus={focus} openEditor={openEditor}/>}
+    {tab === 'payments' && <PaymentsPage state={state} invoices={invoices} contracts={contracts} deliveries={deliveries} focus={focus}
+      openEditor={openEditor} togglePaid={togglePaid} saveReminder={saveReminder}/>}
+    {tab === 'sites' && <SitesPage sites={state.projects} current={project.id} selectProject={selectProject}/>}
+    {editor && <Modal className="project-editor" title={`${editor.record ? 'Edit' : 'Add'} ${editorInfo[editor.kind].noun}`} onClose={closeEditor}>
+      {(editor.kind === 'contract' || editor.kind === 'vendor') && <TermsForm kind={editor.kind} project={project} vendors={vendors} {...editorProps}/>}
+      {editor.kind === 'delivery' && <DeliveryForm viewer={state.viewer} vendors={vendors} {...editorProps}/>}
+      {editor.kind === 'payment' && <PaymentForm contracts={contracts} deliveries={deliveries} {...editorProps}/>}
+      {editor.kind === 'report' && <ReportForm {...editorProps}/>}
+    </Modal>}
+  </div>;
 }

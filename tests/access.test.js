@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, visibleRecord, visibleWorkspace } from '../src/access.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace, workroomRoute } from '../src/access.js';
 import { initialState } from '../src/data.js';
 import { buildIcs, calendarEvents, designMilestones, getAlerts, notificationRecipients } from '../src/model.js';
 
@@ -15,8 +15,18 @@ test('the three-workspace index is the lead’s home without replacing the exist
   assert.equal(routeFor(STUDIO_LEAD, overview), overview);
   for (const [team, people] of Object.entries(TEAM_MEMBERS)) for (const person of people) {
     assert.equal(homeFor(person), team);
-    assert.deepEqual(routeFor(person, home), { name: team, focus: {} });
+    assert.deepEqual(routeFor(person, home), workroomRoute(team));
   }
+});
+
+test('the Production entrance opens Workbench while old catalogue and chair links still resolve', () => {
+  const entrance = workroomRoute('production');
+  const chair = { name: 'production', focus: { item: 'chair-001' } };
+  assert.deepEqual(entrance, { name: 'production', focus: { tab: 'workbench' } });
+  assert.equal(routeFor('Alya', entrance), entrance);
+  assert.equal(routeFor('Alya', chair), chair);
+  assert.deepEqual(teamSection('production'), ['library', 'Past builds']);
+  assert.deepEqual(routeFor('Maya', entrance), workroomRoute('design'));
 });
 
 test('known personas land in the right workspace and restricted deep links lose their record focus', () => {
@@ -31,7 +41,7 @@ test('known personas land in the right workspace and restricted deep links lose 
     const calendar = { name: 'calendar', focus: { date: '2026-12-18' } };
     assert.equal(routeFor(person, calendar), calendar);
     for (const blocked of ['design', 'project', 'production', 'overview', 'assistant', 'checklist'].filter(name => name !== team)) {
-      assert.deepEqual(routeFor(person, { ...deepLink, name: blocked }), { name: team, focus: {} });
+      assert.deepEqual(routeFor(person, { ...deepLink, name: blocked }), workroomRoute(team));
     }
   }
   assert.deepEqual(routeFor('Maya', { ...deepLink, name: 'design' }), { name: 'design', focus: {} });

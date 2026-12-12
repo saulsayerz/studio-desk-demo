@@ -14,21 +14,8 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
     if (priorities.length === 3) break;
   }
 
-  return <div className="project-desk">
-    <div className="desk-work">
-      <WeekPreview key={project.id} events={events} onOpen={onOpen} onCalendar={date => go('calendar', { date })} />
-      <section className="desk-task-section" aria-labelledby="open-task-heading">
-        <div className="desk-section-head"><h2 id="open-task-heading"> Open tasks <span className="plain-count">{tasks.length}</span></h2><button className="text-button" onClick={() => go('design', { tab: 'tasks' })}>Design tasks <ArrowRight size={14}/></button></div>
-        {tasks.length ? <ul className="desk-task-list">{tasks.slice(0, 5).map(t => <li key={t.id} className="desk-task-row">
-          <button type="button" className="task-check" aria-label={`Mark ${t.title} done`} title="Mark done" onClick={() => onDone(t)}><Check size={13}/></button>
-          <button type="button" className="desk-task-title" onClick={() => onOpen({ ...t, itemId: t.id, kind: 'task', date: t.due, tab: 'tasks' })}>{t.title}<small>{DIVISIONS[t.division].name}</small></button>
-          <span className="desk-task-owner"><Avatar name={t.owner} size="sm"/>{t.owner}</span>
-          <time className={t.due < DEMO_TODAY ? 'text-red' : ''} dateTime={t.due}>{fmtDate(t.due)}</time>
-        </li>)}</ul> : <Empty title="No open tasks" description="New tasks will show up here."/>}
-      </section>
-    </div>
-    <aside className="desk-context" aria-label="Project updates">
-      <section aria-labelledby="attention-heading">
+  return <div className="studio-overview">
+    <section aria-labelledby="attention-heading">
         <div className="desk-section-head"><h2 id="attention-heading">Needs attention</h2><span className="plain-count">{alerts.length}</span></div>
         {priorities.length ? <ul className="desk-attention">{priorities.map(item => <li key={item.id}>
           <button className="desk-issue" type="button" onClick={() => onOpen(item)}>
@@ -38,11 +25,20 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
           </button>
         </li>)}</ul> : <p className="context-empty">Nothing needs your attention right now.</p>}
         <button className="text-button context-link" onClick={onPreviewNotification}>Preview notification <ArrowRight size={14}/></button>
-      </section>
-      {activity.length > 0 && <section aria-labelledby="recent-heading">
-        <div className="desk-section-head"><h2 id="recent-heading">Recent activity</h2></div>
+    </section>
+    <WeekPreview key={project.id} events={events} onOpen={onOpen} onCalendar={date => go('calendar', { date })}/>
+    <section aria-labelledby="open-task-heading">
+      <div className="desk-section-head"><h2 id="open-task-heading">Open tasks <span className="plain-count">{tasks.length}</span></h2><button className="text-button" onClick={() => go('design', { tab: 'tasks' })}>Design tasks <ArrowRight size={14}/></button></div>
+      {tasks.length ? <ul className="desk-task-list">{tasks.slice(0, 5).map(t => <li key={t.id} className="desk-task-row">
+        <button type="button" className="task-check" aria-label={`Mark ${t.title} done`} title="Mark done" onClick={() => onDone(t)}><Check size={13}/></button>
+        <button type="button" className="desk-task-title" onClick={() => onOpen({ ...t, itemId: t.id, kind: 'task', date: t.due, tab: 'tasks' })}>{t.title}<small>{DIVISIONS[t.division].name}</small></button>
+        <span className="desk-task-owner"><Avatar name={t.owner} size="sm"/>{t.owner}</span>
+        <time className={t.due < DEMO_TODAY ? 'text-red' : ''} dateTime={t.due}>{fmtDate(t.due)}</time>
+      </li>)}</ul> : <Empty title="No open tasks" description="New tasks will show up here."/>}
+    </section>
+    {activity.length > 0 && <details className="studio-activity">
+        <summary>Recent activity</summary>
         <ul className="desk-activity">{activity.map(a => <li key={a.id}><button type="button" onClick={() => onOpen(a)}><time dateTime={a.date}>{fmtDate(a.date)}</time><strong>{a.title}</strong>{a.body && <small>{a.body}</small>}</button></li>)}</ul>
-      </section>}
-    </aside>
+    </details>}
   </div>;
 }

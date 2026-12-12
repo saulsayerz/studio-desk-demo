@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, ArrowUpRight, Bell, Check, ChevronRight, ClipboardList, FileText, Menu, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, ClipboardList, FileText, PanelLeft, Plus, Search, Sparkles, X } from 'lucide-react';
 import './desk.css';
 import Calendar from './Calendar.jsx';
 import Checklist from './Checklist.jsx';
 import Overview from './Overview.jsx';
-import Sidebar from './Sidebar.jsx';
+import WorkspacePages from './Sidebar.jsx';
 import StudioHome from './StudioHome.jsx';
 import TeamRequests from './TeamRequests.jsx';
 import Design from './features/Design.jsx';
 import Project from './features/Project.jsx';
 import Production from './features/Production.jsx';
-import { Avatar, Badge, Button, Field, Modal, Panel, SectionHead, cx } from './ui.jsx';
+import { Avatar, Badge, Button, Field, FolioHead, Modal, Panel, SectionHead, cx } from './ui.jsx';
 import { initialState } from './data.js';
-import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace } from './access.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace, workroomRoute } from './access.js';
 import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts, notificationRecipients, recipientLabel, statusLabels, uid } from './model.js';
 
 const STORAGE = 'studio-desk-demo-v1';
@@ -179,22 +179,32 @@ function Settings({ state, onClose, onPersona, onUpdate, onReset }) {
 
 function App() {
   const [state, setState] = useState(load), [requestedRoute, setRequestedRoute] = useState(readRoute);
-  const [mobile, setMobile] = useState(false), [dialog, setDialog] = useState(null), [toast, setToast] = useState(null);
+  const [dialog, setDialog] = useState(null), [toast, setToast] = useState(null);
   const [record, setRecord] = useState(null);
   const timer = useRef();
-  const menuButton = useRef();
+  const pagesButton = useRef();
+  const fromPages = useRef(false);
   const team = teamFor(state.viewer);
   const view = useMemo(() => visibleWorkspace(state), [state]);
   const route = useMemo(() => routeFor(state.viewer, requestedRoute), [state.viewer, requestedRoute]);
+  const href = routeHref(route.name, route.focus);
+  const lastHref = useRef(href);
   const atHome = route.name === 'home';
-  const wasHome = useRef(atHome);
   const latest = state.activity[0];
   const lastPopup = useRef(latest?.id);
   const project = view.projects.find(x => x.id === view.selectedProject) ?? view.projects[0];
   const current = routes[route.name];
+  const division = DIVISIONS[route.name];
   const section = teamSection(route.name, route.focus.tab);
   const subpage = section?.[0] !== teamSection(route.name)?.[0] ? section[1] : '';
   const pageTitle = route.name === 'calendar' && team ? `${DIVISIONS[team].name} calendar` : current.title;
+  const home = workroomRoute(homeFor(view.viewer));
+  const atTeamHome = team && route.name === team && section?.[0] === (home.focus.tab || 'overview') && !route.focus.id;
+  const reader = Boolean(division && route.focus.id && (route.focus.tab === 'requests'
+    || route.name === 'project' && ['vendors', 'contracts', 'reports', 'payments'].includes(route.focus.tab)
+    || route.name === 'design' && ['contracts', 'tasks', 'invoices', 'meetings'].includes(route.focus.tab)));
+  const back = reader ? { name: route.name, focus: { tab: route.focus.tab } } : home;
+  const backLabel = reader ? `Back to ${route.focus.tab === 'requests' ? 'requests' : section[1].toLowerCase()}` : team ? `${DIVISIONS[team].name} home` : 'Workspaces';
   const showPopup = useCallback(notice => {
     clearTimeout(timer.current);
     setToast(notice);
@@ -208,7 +218,12 @@ function App() {
   }, [latest, view, showPopup]);
   useEffect(() => { try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch { /* demo continues in memory */ } }, [state]);
   useEffect(() => {
-    const f = () => { setRequestedRoute(readRoute()); setMobile(false); };
+    const f = () => {
+      setRequestedRoute(readRoute());
+      setDialog(null);
+      setRecord(null);
+      fromPages.current = false;
+    };
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
@@ -218,34 +233,29 @@ function App() {
     setRequestedRoute(route);
   }, [route, requestedRoute]);
   useEffect(() => {
-    if (!route.focus.id) window.scrollTo({ top: 0 });
+    if (!route.focus.id || reader) window.scrollTo({ top: 0 });
     document.title = `${subpage ? `${subpage} · ` : ''}${pageTitle} · Studio Desk`;
-    if (atHome !== wasHome.current) {
-      wasHome.current = atHome;
-      document.getElementById('main-content')?.focus({ preventScroll: true });
-      if (atHome) { clearTimeout(timer.current); setToast(null); setDialog(null); setRecord(null); }
-    }
-  }, [atHome, route.name, route.focus.tab, route.focus.id, pageTitle, subpage, project.id]);
+    if (atHome) { clearTimeout(timer.current); setToast(null); }
+    if (lastHref.current === href) return;
+    lastHref.current = href;
+    const frame = requestAnimationFrame(() => {
+      if (!document.querySelector('dialog[open]')) document.getElementById('main-content')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [atHome, href, reader, route.focus.id, pageTitle, subpage, project.id]);
   useEffect(() => {
     const f = e => {
-      if (!atHome && e.key === 'k' && (e.metaKey || e.ctrlKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); setMobile(false); setDialog('search'); }
-      if (e.key === 'Escape' && mobile) closeMobile();
+      if (!atHome && e.key === 'k' && (e.metaKey || e.ctrlKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); setDialog('search'); }
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
-  }, [atHome, mobile]);
-  useEffect(() => {
-    if (!mobile) return;
-    const narrow = window.matchMedia('(max-width: 740px)');
-    const onResize = e => { if (!e.matches) setMobile(false); };
-    document.querySelector('#workspace-sidebar .close-mobile')?.focus();
-    narrow.addEventListener('change', onResize);
-    return () => narrow.removeEventListener('change', onResize);
-  }, [mobile]);
+  }, [atHome]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function go(name, focus = {}) {
     const next = routeFor(state.viewer, { name, focus });
-    setMobile(false);
+    setDialog(null);
+    setRecord(null);
+    fromPages.current = false;
     const hash = routeHref(next.name, next.focus);
     if (location.hash !== hash) location.hash = hash;
     setRequestedRoute(next);
@@ -253,20 +263,27 @@ function App() {
   function selectProject(id, name) {
     if (!state.projects.some(p => p.id === id)) return;
     setState(s => ({ ...s, selectedProject: id }));
+    if (dialog === 'pages') closeDialog();
     go(name || route.name, !name && route.focus.tab ? { tab: route.focus.tab } : {});
   }
   function notify(title) { if (title) showPopup({ title }); }
   function dismissPopup() { clearTimeout(timer.current); setToast(null); }
-  function closeDialog() { setDialog(null); setRecord(null); }
-  function closeMobile() {
-    if (!mobile) return;
-    setMobile(false);
-    requestAnimationFrame(() => menuButton.current?.focus());
+  function closeDialog() {
+    const restore = dialog === 'pages' || fromPages.current;
+    fromPages.current = false;
+    setDialog(null); setRecord(null);
+    if (restore) requestAnimationFrame(() => pagesButton.current?.focus({ preventScroll: true }));
   }
-  function openSettings() { setMobile(false); setDialog('settings'); }
+  function drawerNavigate(e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (e.currentTarget.hash === location.hash) closeDialog();
+    else { setDialog(null); fromPages.current = false; }
+  }
+  function drawerTool(tool) { fromPages.current = true; setDialog(tool); }
+  function openSettings() { setDialog('settings'); }
   function switchPersona(viewer) {
     if (!isDemoPersona(viewer) || viewer === state.viewer) return;
-    closeDialog(); dismissPopup(); setMobile(false);
+    closeDialog(); dismissPopup();
     const next = routeFor(viewer, route);
     if (next !== route) {
       window.history.replaceState(window.history.state, '', routeHref(next.name, next.focus));
@@ -290,7 +307,8 @@ function App() {
     const area = request ? team || request.to : r.kind === 'delivery' ? 'project' : r.division;
     const focus = { ...(r.tab && { tab: r.tab }), ...(r.itemId && { id: r.itemId }), ...(r.kind && { kind: r.kind }) };
     if (r.kind === 'task' && area !== 'design') go('calendar', { date: view.tasks.find(t => t.id === r.itemId)?.due || DEMO_TODAY });
-    else go(area || homeFor(state.viewer), focus);
+    else if (area) go(area, focus);
+    else go(home.name, home.focus);
   }
   function done(t) {
     if (!view.tasks.some(x => x.id === t.id)) return;
@@ -299,35 +317,34 @@ function App() {
   }
 
   const props = { state: view, project, update, notify, go, focus: route.focus };
-  const featureKey = `${state.viewer}/${project.id}/${routeHref(route.name, route.focus)}`;
+  const featureKey = `${state.viewer}/${project.id}/${href}`;
 
   return <div className={cx('app-shell', atHome && 'app-shell-home')}>
-    <a className="skip-link" href="#main-content" tabIndex={mobile ? -1 : undefined} onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {!atHome && mobile && <div className="mobile-scrim" aria-hidden="true" onClick={closeMobile}/>}
-    {!atHome && <Sidebar state={view} project={project} team={team} route={route} mobile={mobile} onClose={closeMobile} onProject={selectProject} onSettings={openSettings}/>}
-    <main className="app-main" id="main-content" tabIndex={-1} inert={!atHome && mobile} data-view={route.name}>
+    <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
+    {!atHome && <header className="room-masthead"><div className="room-masthead-inner">
+      {atTeamHome ? <div className="studio-wordmark"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/><span>Studio Desk</span></div>
+        : <a className="room-return" href={routeHref(back.name, back.focus)}><ArrowLeft size={17} aria-hidden="true"/><span>{backLabel}</span></a>}
+      <Button ref={pagesButton} className="pages-trigger" icon={PanelLeft} aria-haspopup="dialog" aria-expanded={dialog === 'pages'} onClick={() => { dismissPopup(); setDialog('pages'); }}>Pages</Button>
+    </div></header>}
+    <main className={cx('app-main', !atHome && 'work-surface', route.name === 'calendar' && 'work-surface-wide')} id="main-content" tabIndex={-1} aria-labelledby="page-title" data-view={route.name}>
       {atHome ? <StudioHome project={project} viewer={view.viewer} onSettings={openSettings}/> : <>
-      <header className="topbar">
-        <div className="topbar-left"><Button ref={menuButton} className="open-mobile" variant="ghost" icon={Menu} aria-label="Open menu" aria-controls="workspace-sidebar" aria-expanded={mobile} onClick={() => { dismissPopup(); setMobile(true); }}>Menu</Button><span className="breadcrumbs"><span>{project.name}</span><ChevronRight size={14} aria-hidden="true"/><strong>{subpage || (route.name === 'calendar' && team ? pageTitle : current.label)}</strong></span></div>
-        <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><Button variant="ghost" size="icon" icon={Bell} aria-label="Preview notification" title="Preview notification" onClick={previewNotification}/><Button className="topbar-new-task" variant="primary" icon={Plus} aria-label="New task" onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
-      </header>
-      <div className="main-wrap">
-        <div className="page-heading"><div><h1>{route.name === 'overview' ? project.name : pageTitle}</h1><p>{route.name === 'overview'
-          ? <>{project.reference}<span> / </span>{project.location}<span> · </span>Handover {fmtDate(project.due, { year: true })}</>
-          : route.name === 'checklist' ? 'Where to find each item from the diagram and voice note.' : <>{project.name}<span> · </span>{project.reference}</>}</p></div><span className="demo-label">{team ? `${DIVISIONS[team].name} team view` : 'Demo workspace'}</span></div>
+        {route.name !== 'checklist' && <p className="room-context">
+          {division && <><span>{division.name}</span><i aria-hidden="true"/></>}<span>{project.name}</span>
+          {route.name === 'overview' && <><i aria-hidden="true"/><span>Handover {fmtDate(project.due, { year: true })}</span></>}
+        </p>}
+        {!division && <FolioHead title={pageTitle} action={route.name === 'calendar' && <Button variant="primary" icon={Plus} onClick={() => setDialog('newtask')}>New task</Button>}/>}
         {route.name === 'overview' && <Overview {...props} onOpen={openRecord} onDone={done} onPreviewNotification={previewNotification}/>}
         {route.name === 'calendar' && <Calendar key={featureKey} {...props} team={team} onOpen={openRecord}/>}
-        {(route.name === 'design' || route.name === 'production') && (route.focus.tab === 'requests'
-          ? <TeamRequests key={featureKey} team={route.name} {...props}/>
-          : route.name === 'design'
-            ? <Design key={featureKey} {...props}/>
-            : <Production key={featureKey} {...props}/>)}
-        {route.name === 'project' && <Project key={featureKey} {...props} selectProject={selectProject}/>}
+        {division && (route.focus.tab === 'requests' ? <TeamRequests key={featureKey} team={route.name} {...props}/>
+          : route.name === 'design' ? <Design key={featureKey} {...props}/>
+          : route.name === 'project' ? <Project key={featureKey} {...props} selectProject={selectProject}/>
+          : <Production key={featureKey} {...props}/>)}
         {route.name === 'assistant' && <Assistant key={featureKey} {...props}/>}
         {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification} onPersona={openSettings}/>}
-      </div>
       </>}
     </main>
+    {dialog === 'pages' && !atHome && <WorkspacePages state={view} project={project} team={team} route={route} onClose={closeDialog} onNavigate={drawerNavigate}
+      onProject={selectProject} onTool={drawerTool} onPreview={() => { closeDialog(); previewNotification(); }}/>}
     {dialog === 'newtask' && <NewTask project={project} viewer={view.viewer} division={route.name} team={team} remindBefore={view.preferences.remindBefore} onClose={closeDialog} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${view.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); closeDialog(); }} />}
     {dialog === 'search' && <SearchDialog state={view} onClose={closeDialog} onOpen={openRecord}/>}
     {dialog === 'record' && record && visibleRecord(view, record) && <RecordDialog record={record} state={view} onClose={closeDialog} onGo={openSource} onComplete={done}/>}

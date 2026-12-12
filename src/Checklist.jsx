@@ -13,7 +13,7 @@ const sections = [
     { item: 'Contract', detail: 'Record the vendor, agreement scope, reference and expiry date. Dates show up on the shared calendar. There is no shared contract file store.', links: [['Project → Contracts', '#project?tab=contracts']] },
     { item: 'Site and project directory', detail: 'See active sites by project type, location and handover date. Open a site to work in its records.', links: [['Project → Sites', '#project?tab=sites']] },
     { item: 'Vendor schedule', detail: 'Book work windows and track individual deliveries from the same supplier. The example reminder starts three days before an unconfirmed delivery; edit it per item.', links: [['Project → Vendor schedule', '#project?tab=vendors']] },
-    { item: 'Weekly report', detail: 'Create or edit a draft, submit it for review, and approve it as the studio lead or project manager.', links: [['Project → Weekly reports', '#project?tab=reports']] },
+    { item: 'Weekly report', detail: 'Open a draft from the report list, edit or submit it for review, and approve it as the studio lead or project manager.', links: [['Project → Weekly reports', '#project?tab=reports']] },
     { item: 'Payments and conflicts', detail: 'Set deposit and balance instalments against a contract with your own amounts and dates. An instalment can wait for delivery confirmation. Overlapping bookings at one site area are flagged.', links: [['Project → Payments', '#project?tab=payments'], ['Project → Schedule conflicts', '#project?tab=vendors']] },
     { item: 'RFI and RFC requests', detail: 'Send a Request for Information or Request for Confirmation to a team or a named recipient. Track the reply on the same thread.', links: [['Project → RFI / RFC', '#project?tab=requests']] },
     { item: 'The related team receives the request and answers back', detail: 'Try a Project → Design RFC. Switch Acting as to Maya and reply from Design’s Team requests. The reply appears on the same Project thread; no other Project records are shared with Design.', links: [['Design → Team requests', '#design?tab=requests'], ['Production → Team requests', '#production?tab=requests']] },
@@ -46,7 +46,7 @@ const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', p
 export default function Checklist({ onPreviewNotification, onPersona }) {
   const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
-    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. <strong>Workspaces</strong> is the starting page for the Studio lead. Inside a workspace on a phone, open <strong>Menu</strong> to find its pages or switch demo roles. Changes stay in this browser.</p>
+    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. The studio lead starts with the three <strong>Workspaces</strong>. Open <strong>Pages</strong> on a phone or laptop to navigate, use tools or switch demo roles. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }, i) => <section className="coverage-section" key={title} aria-labelledby={`coverage-${i}`}>
       <header><h2 id={`coverage-${i}`}>{title}</h2><p>{summary}</p></header>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>

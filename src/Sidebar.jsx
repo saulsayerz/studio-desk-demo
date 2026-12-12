@@ -1,84 +1,71 @@
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronUp, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Settings2, Sparkles, Truck, Wallet, X } from 'lucide-react';
-import { TEAM_SECTIONS, homeFor, routeHref, teamSection } from './access.js';
+import { ArrowLeft, Bell, CalendarDays, ChevronDown, ChevronUp, Plus, Search } from 'lucide-react';
+import { TEAM_SECTIONS, routeHref, teamSection } from './access.js';
 import { DIVISIONS } from './model.js';
-import { Avatar, Button, cx } from './ui.jsx';
-
-const teamIcons = { design: PenTool, project: ClipboardList, production: Factory };
-const sectionIcons = { overview: House, contracts: FileText, tasks: ListChecks, invoices: Wallet, meetings: NotebookPen,
-  requests: MessageSquare, sites: MapPin, vendors: Truck, reports: ClipboardList, payments: Wallet, library: BookOpen, boq: Package };
-
-function sectionCount(state, project, team, section) {
-  const key = { contracts: team === 'design' ? 'designContracts' : 'projectContracts', tasks: 'tasks', invoices: 'invoices',
-    meetings: 'meetings', requests: 'requests', vendors: 'vendors', reports: 'reports', payments: 'invoices', boq: 'boq' }[section];
-  if (!key) return null;
-  return state[key].filter(row => row.projectId === project.id && (!row.division || row.division === team)
-    && (section !== 'requests' || row.to === team && row.status === 'open')
-    && (section !== 'payments' || row.status === 'pending')).length;
-}
+import { Field, Modal, cx } from './ui.jsx';
 
 function TeamGroups({ route, linksFor }) {
-  const [disclosure, setDisclosure] = useState(null);
-  // A manual toggle stays in the menu; a new page reveals its own group again.
-  const expandedTeam = disclosure?.route === route ? disclosure.team : route.name;
-
-  return <div><p>Teams</p>{Object.entries(DIVISIONS).map(([name, { name: label }]) => {
-    const Icon = teamIcons[name], expanded = expandedTeam === name;
-    const Chevron = expanded ? ChevronUp : ChevronDown;
-    const sectionsId = `sidebar-${name}-sections`;
-    return <div className="nav-team" key={name}>
-      <button type="button" className={cx('nav-item', 'nav-team-toggle', route.name === name && 'nav-team-current')}
-        aria-controls={sectionsId} aria-expanded={expanded} aria-labelledby={`${sectionsId}-label`} aria-describedby={`${sectionsId}-total`}
-        onClick={() => setDisclosure({ route, team: expanded ? null : name })}>
-        <Icon size={17} aria-hidden="true"/><span id={`${sectionsId}-label`}>{label}</span>
-        <span className="nav-team-meta"><span id={`${sectionsId}-total`}>{TEAM_SECTIONS[name].length} pages</span><Chevron size={13} aria-hidden="true"/></span>
+  const [expanded, setExpanded] = useState(route.name);
+  return <div className="pages-group"><p className="pages-label">Teams</p>{Object.entries(DIVISIONS).map(([id, division]) => {
+    const open = expanded === id;
+    const Chevron = open ? ChevronUp : ChevronDown;
+    return <div key={id}>
+      <button type="button" className="page-link page-group-toggle" aria-expanded={open} aria-controls={`pages-${id}`}
+        aria-labelledby={`pages-${id}-label`} aria-describedby={`pages-${id}-total`}
+        onClick={() => setExpanded(open ? null : id)}>
+        <span id={`pages-${id}-label`}>{division.name}</span><small id={`pages-${id}-total`}>{TEAM_SECTIONS[id].length} pages</small><Chevron size={16} aria-hidden="true"/>
       </button>
-      <div className="nav-children" id={sectionsId} role="group" aria-label={`${label} sections`} hidden={!expanded}>{expanded && linksFor(name)}</div>
+      <div className="page-group-links" id={`pages-${id}`} role="group" aria-label={`${division.name} sections`} hidden={!open}>
+        {open && linksFor(id)}
+      </div>
     </div>;
   })}</div>;
 }
 
-export default function Sidebar({ state, project, team, route, mobile, onClose, onProject, onSettings }) {
+export default function WorkspacePages({ state, project, team, route, onClose, onNavigate, onProject, onTool, onPreview }) {
   const activeSection = teamSection(route.name, route.focus.tab)?.[0];
-  const scopeLabel = team ? `${DIVISIONS[team].name} team` : 'Studio-wide view';
-  const demoPage = route.name === 'assistant' || route.name === 'checklist';
+  const toolPage = ['assistant', 'checklist'].includes(route.name);
 
-  function link({ name, label, icon: Icon, section, count, active, extra }) {
-    const topSection = section === TEAM_SECTIONS[name]?.[0]?.[0];
-    return <a className={cx('nav-item', section && !team && 'nav-child', active && 'nav-active')}
-      key={section || name} href={routeHref(name, section && !topSection ? { tab: section } : {})} aria-current={active ? 'page' : undefined} onClick={onClose}>
-      {Icon && <Icon size={17} aria-hidden="true"/>}<span>{label}</span>
-      {count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}{extra}
+  function link(name, label, { focus, active, icon: Icon } = {}) {
+    return <a key={focus?.tab || name} className={cx('page-link', active && 'page-link-active')}
+      href={routeHref(name, focus)} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
+      {Icon && <Icon size={16} aria-hidden="true"/>}<span>{label}</span>
     </a>;
   }
 
   function linksFor(name) {
-    return TEAM_SECTIONS[name].map(([id, label]) => link({ name, section: id, label, icon: team ? sectionIcons[id] : null,
-      count: sectionCount(state, project, name, id), active: route.name === name && activeSection === id }));
+    return TEAM_SECTIONS[name].map(([id, label]) => link(name, label, {
+      focus: id === teamSection(name)?.[0] ? {} : { tab: id },
+      active: route.name === name && activeSection === id,
+    }));
   }
 
-  return <aside className={cx('sidebar', mobile && 'sidebar-open')} id="workspace-sidebar" aria-label="Studio Desk sidebar">
-    <div className="sidebar-top"><a className="brand" aria-label="Studio Desk home" href={routeHref(homeFor(state.viewer))} onClick={onClose}><img src={`${import.meta.env.BASE_URL}mark.svg`} alt=""/><span>Studio Desk</span></a><Button className="close-mobile" size="icon" variant="ghost" aria-label="Close menu" icon={X} onClick={onClose}/></div>
-    <label className="project-picker"><FolderOpen size={17} aria-hidden="true"/><select aria-label="Active project" value={project.id} onChange={e => onProject(e.target.value)}>{state.projects.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select><ChevronDown size={15} aria-hidden="true"/></label>
-    <nav className="nav-groups" aria-label="Workspace navigation">
-      {team ? <>
-        <div><p>{DIVISIONS[team].name} workspace</p>{linksFor(team)}</div>
-        <div>{link({ name: 'calendar', label: `${DIVISIONS[team].name} calendar`, icon: CalendarDays, active: route.name === 'calendar' })}</div>
-      </> : <>
-        <div>{link({ name: 'home', label: 'Workspaces', icon: ArrowLeft })}</div>
-        <TeamGroups route={route} linksFor={linksFor}/>
-        <div>{link({ name: 'overview', label: 'Studio overview', icon: House, active: route.name === 'overview' })}{link({ name: 'calendar', label: 'Calendar', icon: CalendarDays, active: route.name === 'calendar' })}</div>
-        <div><details className="nav-tools" open={demoPage || undefined}>
-          <summary className="nav-item nav-tools-summary"><Settings2 size={17} aria-hidden="true"/><span>Demo tools</span><ChevronDown className="nav-tools-chevron" size={13} aria-hidden="true"/></summary>
-          <div className="nav-children">
-            {link({ name: 'assistant', label: 'AI assistant', icon: Sparkles, active: route.name === 'assistant', extra: <span className="sidebar-phase">Preview</span> })}
-            {link({ name: 'checklist', label: 'Demo checklist', icon: ListChecks, active: route.name === 'checklist' })}
+  return <Modal className="pages-drawer" title="Pages" closeLabel="Close pages" onClose={onClose}>
+    <nav className="pages-nav" aria-label="Workspace navigation">
+      {team ? <div className="pages-group"><p className="pages-label">{DIVISIONS[team].name}</p>{linksFor(team)}</div> : <TeamGroups route={route} linksFor={linksFor}/>}
+      <div className="pages-group">
+        {link('calendar', team ? `${DIVISIONS[team].name} calendar` : 'Calendar', { active: route.name === 'calendar', icon: CalendarDays })}
+        {!team && link('overview', 'Studio overview', { active: route.name === 'overview' })}
+        {!team && link('home', 'Workspaces', { icon: ArrowLeft })}
+      </div>
+      <div className="pages-group">
+        <Field label="Active project" className="pages-project"><select value={project.id} onChange={e => onProject(e.target.value)}>{state.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+      </div>
+      <div className="pages-group">
+        <details className="page-tools" open={toolPage || undefined}>
+          <summary className="page-link page-group-toggle"><span>Tools</span><ChevronDown size={16} aria-hidden="true"/></summary>
+          <div className="page-group-links">
+            <button type="button" className="page-link" onClick={() => onTool('search')}><Search size={16} aria-hidden="true"/>Search records</button>
+            <button type="button" className="page-link" onClick={() => onTool('newtask')}><Plus size={16} aria-hidden="true"/>New task</button>
+            <button type="button" className="page-link" onClick={onPreview}><Bell size={16} aria-hidden="true"/>Preview notification</button>
+            {!team && link('assistant', 'Assistant preview', { active: route.name === 'assistant' })}
+            {!team && link('checklist', 'Demo checklist', { active: route.name === 'checklist' })}
           </div>
-        </details></div>
-      </>}
+        </details>
+      </div>
     </nav>
-    <div className="sidebar-foot"><button type="button" className="viewer-button" title="Switch demo persona" aria-label={`Demo settings · ${state.viewer}, ${scopeLabel}`} onClick={onSettings}>
-      <Avatar name={state.viewer}/><span><strong>{state.viewer}</strong><small>{scopeLabel}</small></span><ChevronsUpDown size={16} aria-hidden="true"/>
-    </button></div>
-  </aside>;
+    <button type="button" className="pages-role" aria-label={`Demo settings · ${state.viewer}`} onClick={() => onTool('settings')}>
+      <strong>{state.viewer}</strong><span>Switch demo role</span>
+    </button>
+  </Modal>;
 }

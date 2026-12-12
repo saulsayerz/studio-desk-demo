@@ -24,11 +24,18 @@ export function SectionHead({ title, subtitle, action, eyebrow, className }) {
   </header>;
 }
 
+export function FolioHead({ title, subtitle, action }) {
+  return <header className="folio-head">
+    <div><h1 id="page-title">{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+    {action && <div className="folio-actions">{action}</div>}
+  </header>;
+}
+
 export function Empty({ title, description, icon: Icon = Inbox, action }) {
   return <div className="empty-state"><span className="empty-icon"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3>{description && <p>{description}</p>}{action}</div>;
 }
 
-export function Modal({ title, description, onClose, wide, children, className }) {
+export function Modal({ title, description, onClose, wide, children, className, closeLabel = 'Close dialog' }) {
   const ref = useRef();
   const titleId = useId();
   useEffect(() => {
@@ -42,7 +49,7 @@ export function Modal({ title, description, onClose, wide, children, className }
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose();
   }}>
     <div className="modal-shell">
-      <header className="modal-head"><div><h2 id={titleId}>{title}</h2>{description && <p className="muted">{description}</p>}</div><Button variant="ghost" size="icon" icon={X} aria-label="Close dialog" onClick={onClose} /></header>
+      <header className="modal-head"><div><h2 id={titleId}>{title}</h2>{description && <p className="muted">{description}</p>}</div><Button variant="ghost" size="icon" icon={X} aria-label={closeLabel} onClick={onClose} /></header>
       {children}
     </div>
   </dialog>;
