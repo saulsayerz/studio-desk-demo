@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, Tabs, cx } from './ui.jsx';
+import { Button, OptionalFields, Tabs, cx } from './ui.jsx';
 import { addDays, buildIcs, calendarEvents, dateParts, daysBetween, DEMO_TODAY, DIVISIONS, eventsOn, fmtDate, layoutWeekRanges, monthStart, shiftMonth, weekStart } from './model.js';
 
 const divisionFilters = [{ id: 'all', label: 'All teams' }, ...Object.entries(DIVISIONS).map(([id, d]) => ({ id, label: d.name }))];
@@ -124,8 +124,17 @@ export default function Calendar({ state, project, focus, team, onOpen, notify }
   }
   const props = { date, events, selected, onSelect: setSelected, onOpen };
   return <section className="calendar-page" aria-label="Project calendar">
-    <div className="calendar-toolbar"><div className="date-range"><DateControls mode={mode} onMove={offset => go(mode === 'week' ? addDays(date, offset * 7) : shiftMonth(date, offset))} onToday={() => go(DEMO_TODAY)}/><strong>{label}</strong></div><div className="calendar-view-tools"><Tabs items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} active={mode} onChange={setMode} label="Calendar view"/><Button variant="secondary" size="sm" icon={ArrowDownToLine} onClick={download}>Export .ics</Button></div></div>
-    <div className="calendar-filters">{team ? <p className="muted small">{DIVISIONS[team].name} dates and shared request deadlines</p> : <Tabs items={divisionFilters} active={division} onChange={setDivision} label="Filter calendar by team"/>}<label className="checkbox-label"><input type="checkbox" checked={acrossProjects} onChange={e => setAcrossProjects(e.target.checked)}/> All projects</label></div>
+    <div className="calendar-toolbar">
+      <div className="date-range"><DateControls mode={mode} onMove={offset => go(mode === 'week' ? addDays(date, offset * 7) : shiftMonth(date, offset))} onToday={() => go(DEMO_TODAY)}/><strong>{label}</strong></div>
+      <Tabs items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} active={mode} onChange={setMode} label="Calendar view"/>
+    </div>
+    <OptionalFields label="Filters and export" className="calendar-options">
+      {!team && <Tabs items={divisionFilters} active={division} onChange={setDivision} label="Filter calendar by team"/>}
+      <div className="calendar-options-actions">
+        <label className="checkbox-label"><input type="checkbox" checked={acrossProjects} onChange={e => setAcrossProjects(e.target.checked)}/> All projects</label>
+        <Button variant="ghost" icon={ArrowDownToLine} onClick={download}>Export .ics</Button>
+      </div>
+    </OptionalFields>
     <div className="calendar-layout"><div className="calendar-preview">{mode === 'week' ? <WeekGrid {...props}/> : <MonthGrid {...props}/>}<div className="calendar-foot"><CalendarLegend team={team} hasShared={team && events.some(e => e.shared)}/></div></div><Agenda date={selected} events={events} onOpen={onOpen} projects={acrossProjects ? state.projects : null}/></div>
   </section>;
 }

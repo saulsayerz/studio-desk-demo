@@ -8,11 +8,11 @@ export const TEAM_MEMBERS = {
 };
 export const TEAM_SECTIONS = {
   design: [
-    ['overview', 'Overview'], ['contracts', 'Contracts'], ['tasks', 'Tasks'],
+    ['overview', 'Agreement & timeline'], ['contracts', 'Contracts'], ['tasks', 'Tasks'],
     ['invoices', 'Invoices'], ['meetings', 'Meeting notes'], ['requests', 'Team requests'],
   ],
   project: [
-    ['overview', 'Overview'], ['sites', 'Sites'], ['vendors', 'Vendor schedule'],
+    ['overview', 'Site daybook'], ['sites', 'Sites'], ['vendors', 'Vendor schedule'],
     ['contracts', 'Contracts'], ['reports', 'Weekly reports'], ['payments', 'Payments'], ['requests', 'RFI / RFC'],
   ],
   production: [
@@ -22,11 +22,11 @@ export const TEAM_SECTIONS = {
 
 export const isDemoPersona = name => name === STUDIO_LEAD || Object.values(TEAM_MEMBERS).some(names => names.includes(name));
 export const teamFor = name => name === STUDIO_LEAD ? null : Object.keys(TEAM_MEMBERS).find(team => TEAM_MEMBERS[team].includes(name)) || 'design';
-export const homeFor = name => teamFor(name) || 'home';
-// New entrances don't change the meaning of older catalogue and item links.
-export const workroomRoute = name => ({ name, focus: name === 'production' ? { tab: 'workbench' } : {} });
+export const workspaceHome = team => team ? { name: team, focus: { tab: 'home' } } : { name: 'home', focus: {} };
+export const homeFor = viewer => workspaceHome(teamFor(viewer));
 export const teamSection = (name, tab) => TEAM_SECTIONS[name]?.find(([id]) => id === tab)
   || TEAM_SECTIONS[name]?.find(([id]) => id === (name === 'production' ? 'library' : 'overview'));
+export const sectionRoute = (team, tab) => ({ name: team, focus: tab === teamSection(team)?.[0] ? {} : { tab } });
 export const requestSharedWith = (request, team) => request.from === team || request.to === team;
 export const teamOwners = (team, current) => [...new Set([...TEAM_MEMBERS[team], current].filter(Boolean))];
 
@@ -38,7 +38,11 @@ export function routeHref(name, focus = {}) {
 export function routeFor(viewer, route) {
   const team = teamFor(viewer);
   const allowed = team ? [team, 'calendar'] : ['home', 'overview', 'calendar', ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
-  if (!allowed.includes(route.name)) return workroomRoute(homeFor(viewer));
+  if (!allowed.includes(route.name)) return homeFor(viewer);
+  if (Object.hasOwn(TEAM_SECTIONS, route.name) && route.focus.tab === 'home') {
+    // A team home is an index, never a record deep link.
+    return Object.keys(route.focus).length === 1 ? route : workspaceHome(route.name);
+  }
   if (route.focus.tab && TEAM_SECTIONS[route.name] && !TEAM_SECTIONS[route.name].some(([id]) => id === route.focus.tab)) {
     return { name: route.name, focus: {} };
   }

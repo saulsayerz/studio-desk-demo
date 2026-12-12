@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Plus, Send } from 'lucide-react';
 import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
-import { Button, Field, FolioHead, Modal } from '../ui.jsx';
+import { Button, Field, FolioHead, Modal, OptionalFields } from '../ui.jsx';
 import { addDays, currency, dateParts, daysBetween, DEMO_TODAY, fmtDate, getAlerts, paymentWaitsForDelivery, REVIEWERS, statusLabels, uid, vendorConflicts } from '../model.js';
 import './project.css';
 
@@ -49,7 +49,6 @@ function Facts({ items }) {
 }
 
 function RecordFrame({ title, subtitle, children }) {
-  useEffect(() => { window.scrollTo({ top: 0 }); }, []);
   return <article className="project-record">
     <FolioHead title={title} subtitle={subtitle}/>
     {children}
@@ -175,9 +174,10 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
   }
 
   const shown = items.filter(item => filter === 'all' || item.kind === filter);
+  const addingWindow = filter === 'vendor';
   return <>
     <FolioHead title="Vendor schedule" subtitle="Book site work and confirm individual supplier deliveries."
-      action={<Button variant="primary" icon={Plus} onClick={() => openEditor('delivery')}>Add delivery</Button>}/>
+      action={<Button variant="primary" icon={Plus} onClick={() => openEditor(addingWindow ? 'vendor' : 'delivery')}>{addingWindow ? 'Add work window' : 'Add delivery'}</Button>}/>
     {filter !== 'delivery' && conflicts.length > 0 && <LogSection title="Schedule conflicts">
       <ul className="project-register">{conflicts.map(conflict => <ConflictRow key={`${conflict.a.id}-${conflict.b.id}`} conflict={conflict}/>)}</ul>
     </LogSection>}
@@ -185,7 +185,7 @@ function SchedulePage({ items, conflicts, focus, openEditor, confirmDelivery }) 
       <label className="project-filter"><span>Show</span><select value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="all">All entries</option><option value="vendor">Work windows</option><option value="delivery">Deliveries</option>
       </select></label>
-      <Button icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button>
+      {filter === 'all' && <Button variant="ghost" icon={Plus} onClick={() => openEditor('vendor')}>Add work window</Button>}
     </div>
     <LogSection title={filter === 'vendor' ? 'Work windows' : filter === 'delivery' ? 'Supplier deliveries' : 'Schedule entries'}>
       {shown.length ? <ScheduleRows items={shown}/> : <EmptyLine>No entries in this view.</EmptyLine>}
@@ -208,7 +208,7 @@ function ReportsPage({ reports, focus, canApprove, newReport, submitReport, appr
       {(draft || pending) && <p className="project-review-note">{draft ? 'Submit this draft for review by the Studio lead or Project manager.' : 'Awaiting review by the Studio lead or Project manager.'}</p>}
       {draft && <div className="project-actions">
         <Button variant="primary" icon={Send} onClick={() => submitReport(report)}>Submit report</Button>
-        <Button onClick={() => editReport(report)}>Edit draft</Button>
+        <Button variant="ghost" onClick={() => editReport(report)}>Edit draft</Button>
       </div>}
       {pending && canApprove && <div className="project-actions"><Button variant="primary" icon={Check} onClick={() => approveReport(report)}>Approve report</Button></div>}
     </RecordFrame>;
@@ -333,14 +333,16 @@ function TermsForm({ kind, record, project, vendors, onSave, onClose }) {
   }}>
     <Field label={contract ? 'Contract / scope title' : 'Work item'} required><input name="title" autoFocus required defaultValue={record?.title || ''}/></Field>
     <Field label={contract ? 'Supplier (optional)' : 'Vendor / supplier'} required={!contract}><input name="vendor" required={!contract} defaultValue={record?.vendor || ''}/></Field>
-    {contract ? <Field label="Contract reference"><input name="reference" defaultValue={record?.reference || ''}/></Field>
-      : <Field label="Location"><input value={location} onChange={event => setLocation(event.target.value)}/></Field>}
+    {!contract && <Field label="Location"><input value={location} onChange={event => setLocation(event.target.value)}/></Field>}
     <div className="project-form-dates">
       <Field label="Start date" required><input type="date" required value={start} onChange={event => setStart(event.target.value)}/></Field>
       <Field label={contract ? 'Contract expiry' : 'Work window end'} required><input type="date" required min={start} value={end} onChange={event => setEnd(event.target.value)}/></Field>
     </div>
     {overlaps && <p className="project-overlap-warning" role="status"><CircleAlert size={18} aria-hidden="true"/><span><strong>Dates overlap another vendor booking.</strong> Check access at this location before saving.</span></p>}
-    <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    <OptionalFields label={contract ? 'Reference and note' : 'Add a note'}>
+      {contract && <Field label="Contract reference"><input name="reference" defaultValue={record?.reference || ''}/></Field>}
+      <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    </OptionalFields>
     <FormActions onClose={onClose} label={contract ? 'Save contract' : 'Save work window'}/>
   </form>;
 }
@@ -352,14 +354,16 @@ function DeliveryForm({ record, viewer, vendors, onSave, onClose }) {
     if (!title.trim() || !vendor.trim()) return;
     onSave({ ...fields, title: title.trim(), vendor: vendor.trim(), reminderDays: Number(reminderDays || 3) });
   }}>
-    <Field label="Supplier" required><input name="vendor" required defaultValue={record?.vendor || vendors[0]?.vendor || ''}/></Field>
     <Field label="Delivery item" required><input name="title" autoFocus required defaultValue={record?.title || ''} placeholder="e.g. Kitchen worktop slabs"/></Field>
+    <Field label="Supplier" required><input name="vendor" required defaultValue={record?.vendor || vendors[0]?.vendor || ''}/></Field>
     <div className="project-form-dates">
       <Field label="Delivery due" required><input name="due" type="date" required defaultValue={record?.due || addDays(DEMO_TODAY, 7)}/></Field>
-      <Field label="Reminder days before" hint="For unconfirmed items. Enter 0 for the due date."><input name="reminderDays" type="number" min="0" defaultValue={record?.reminderDays ?? 3}/></Field>
+      <Field label="Owner"><select name="owner" defaultValue={record?.owner || owner}>{teamOwners('project', record?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
     </div>
-    <Field label="Owner"><select name="owner" defaultValue={record?.owner || owner}>{teamOwners('project', record?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
-    <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    <OptionalFields label="Note and reminder">
+      <Field label="Reminder days before" hint="For unconfirmed items. Enter 0 for the due date."><input name="reminderDays" type="number" min="0" defaultValue={record?.reminderDays ?? 3}/></Field>
+      <Field label="Note"><textarea name="note" rows="3" defaultValue={record?.note || ''}/></Field>
+    </OptionalFields>
     <FormActions onClose={onClose} label="Save delivery"/>
   </form>;
 }
@@ -372,17 +376,19 @@ function PaymentForm({ contracts, deliveries, onSave, onClose }) {
     onSave({ title: `${contract.title} · ${fields.title.trim()}`, amount: Number(fields.amount), due: fields.due, status: 'pending',
       contractId: contract.id, deliveryId: fields.deliveryId || undefined, vendor: contract.vendor, owner: contract.vendor, note: 'Vendor contract instalment' });
   }}>
+    <Field label="Instalment name" required><input name="title" autoFocus required placeholder="Deposit, progress payment, balance…"/></Field>
     <Field label="Vendor contract" required><select name="contractId" required defaultValue={contracts[0]?.id || ''}>
       <option value="">Choose a supplier contract</option>{contracts.map(item => <option key={item.id} value={item.id}>{item.title}{item.vendor && ` · ${item.vendor}`}</option>)}
     </select></Field>
-    <Field label="Related delivery (optional)" hint="Reminders pause until the delivery is confirmed."><select name="deliveryId" defaultValue="">
-      <option value="">No linked delivery</option>{deliveries.map(item => <option key={item.id} value={item.id}>{item.title} · {item.vendor} · {fmtDate(item.due)}</option>)}
-    </select></Field>
-    <Field label="Instalment name" required><input name="title" autoFocus required placeholder="Deposit, progress payment, balance…"/></Field>
     <div className="project-form-dates">
       <Field label="Amount (IDR)" required><input name="amount" type="number" min="0" required/></Field>
       <Field label="Due date" required><input name="due" type="date" required defaultValue={addDays(DEMO_TODAY, 14)}/></Field>
     </div>
+    <OptionalFields label="Link a delivery">
+      <Field label="Related delivery" hint="Reminders pause until the delivery is confirmed."><select name="deliveryId" defaultValue="">
+        <option value="">No linked delivery</option>{deliveries.map(item => <option key={item.id} value={item.id}>{item.title} · {item.vendor} · {fmtDate(item.due)}</option>)}
+      </select></Field>
+    </OptionalFields>
     <FormActions onClose={onClose} label="Add instalment"/>
   </form>;
 }

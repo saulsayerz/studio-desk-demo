@@ -6,13 +6,13 @@
   min-height: 44px;
   font-size: 16px;
 }
-.production-head-actions, .production-record-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.production-record-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .production-link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-height: 44px;
-  color: var(--accent-dark);
+  color: var(--accent);
   font-size: 13px;
   font-weight: 780;
   text-decoration: none;
@@ -94,7 +94,7 @@
 .production-search-clear:hover { color: var(--ink); background: var(--soft); }
 .production-search-clear:focus-visible { outline-offset: -3px; }
 .production-archive-count { margin: 0 0 8px; }
-.production-art { display: block; position: relative; width: 100%; overflow: hidden; background: #edf2f7; border-radius: 4px; }
+.production-art { display: block; position: relative; width: 100%; overflow: hidden; background: var(--soft); border-radius: 4px; }
 .production-art img, .production-art-empty { position: absolute; inset: 0; width: 100%; height: 100%; }
 .production-art img { display: block; object-fit: cover; }
 .production-art-empty { display: grid; place-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
@@ -114,12 +114,13 @@
 .production-archive-copy h2 { margin-block: 3px 4px; font-size: clamp(17px, 2.1cqi, 22px); letter-spacing: -.028em; }
 .production-archive-copy p, .production-archive-cost p { color: var(--muted); font-size: 13px; }
 .production-archive-cost strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
-.production-archive-cta { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-dark); font-size: 13px; font-weight: 780; }
+.production-archive-cta { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 13px; font-weight: 780; }
 .production-archive-row:hover .production-archive-cta { text-decoration: underline; text-underline-offset: 3px; }
 
 /* BOQ: the same record order at every width; editable fields live below the summary. */
+.production-boq-tools { display: flex; justify-content: flex-end; margin-block: -12px 4px; }
 .production-boq-row { scroll-margin-block-start: 6rem; }
-.production-boq-focused { background: #f3f7fd; box-shadow: inset 3px 0 var(--accent); }
+.production-boq-focused { background: var(--surface); box-shadow: inset 3px 0 var(--accent); }
 .production-boq-record {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.35fr) max-content;
@@ -154,7 +155,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--accent-dark);
+  color: var(--accent);
   font-size: 13px;
   font-weight: 780;
 }
@@ -180,19 +181,8 @@
 .production-spec-copy .production-facts > div { border-top: 1px solid var(--line); padding-top: 6px; }
 .production-spec-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding-top: 15px; margin-top: 18px; border-top: 1px solid var(--line); }
 .production-spec-form .field { flex: 1 1 115px; }
+.production-spec-details { margin-block-start: 16px; }
 .production-modal-form { display: grid; gap: 13px; }
-.production-modal-form input[type='file'] { padding: 0; font-size: 14px; }
-.production-modal-form input[type='file']::file-selector-button {
-  min-height: 44px;
-  padding-inline: 11px;
-  margin-inline-end: 9px;
-  color: var(--ink);
-  background: var(--soft);
-  border: 0;
-  border-inline-end: 1px solid var(--control-line);
-  font: inherit;
-  cursor: pointer;
-}
 .production-photo-preview { display: flex; align-items: center; gap: 12px; }
 .production-photo-preview .production-art { width: 76px; height: 56px; flex: none; }
 .production-estimate { display: flex; flex-wrap: wrap; gap: 5px 20px; color: var(--muted); font-size: 13px; }
@@ -228,9 +218,9 @@
 }
 @media (max-width: 610px) {
   .production-spec-illustrated { grid-template-columns: minmax(0, 1fr); gap: 13px; }
-  .production-spec-art { max-height: 220px; }
+  .production-spec-art { max-height: 156px; }
 }
-@media (max-width: 390px) {
-  .production-modal-form .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .production-spec-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 455px) {
+  .production-spec-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+  .production-spec-form > .button { grid-column: 1 / -1; }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, MessageSquare, Plus } from 'lucide-react';
-import { Button, Empty, Field, FolioHead, Modal } from './ui.jsx';
+import { Button, Empty, Field, FolioHead, Modal, OptionalFields } from './ui.jsx';
 import { STUDIO_LEAD, TEAM_MEMBERS, requestSharedWith, routeHref } from './access.js';
 import { DEMO_TODAY, DIVISIONS, fmtDate, recipientLabel, uid } from './model.js';
 
@@ -78,12 +78,16 @@ export default function TeamRequests({ state, project, update, team, focus, go }
     </section>) : <Empty title="No requests for this team" description="New questions and replies will appear here." icon={MessageSquare}/>}
     {compose && <Modal title="New team request" description="Ask another team for information or for a decision." onClose={() => setCompose(false)}>
       <form className="form-grid" onSubmit={send}>
-        <Field label="Request type"><select name="type"><option value="RFI">RFI · Information</option><option value="RFC">RFC · Confirmation</option></select></Field>
+        <Field label="Subject" required className="span-two"><input autoFocus name="title" required maxLength={110} placeholder="e.g. Confirm the oak finish"/></Field>
         <Field label="Send to"><select name="to" value={destination} onChange={e => setDestination(e.target.value)}>{destinations.map(d => <option value={d} key={d}>{label(d)}</option>)}</select></Field>
-        <Field label="Recipient"><select name="assignee" key={destination}><option value="">Anyone on the team</option>{TEAM_MEMBERS[destination].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
-        <Field label="Reply due"><input type="date" name="due" min={DEMO_TODAY}/></Field>
-        <Field label="Subject" required className="span-two"><input autoFocus name="title" required maxLength={110}/></Field>
+        <Field label="Request type"><select name="type"><option value="RFI">RFI · Information</option><option value="RFC">RFC · Confirmation</option></select></Field>
         <Field label="Details" required className="span-two"><textarea name="detail" required rows={4} maxLength={700}/></Field>
+        <OptionalFields label="Recipient and reply date" className="span-two">
+          <div className="form-grid">
+            <Field label="Recipient"><select name="assignee" key={destination}><option value="">Anyone on the team</option>{TEAM_MEMBERS[destination].map(n => <option key={n} value={n}>{recipientLabel(n)}</option>)}</select></Field>
+            <Field label="Reply due"><input type="date" name="due" min={DEMO_TODAY}/></Field>
+          </div>
+        </OptionalFields>
         <div className="form-actions span-two"><Button onClick={() => setCompose(false)}>Cancel</Button><Button type="submit" variant="primary">Send request</Button></div>
       </form>
     </Modal>}

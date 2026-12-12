@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import { Inbox, X } from 'lucide-react';
+import { ChevronDown, Inbox, X } from 'lucide-react';
 
 export const cx = (...classes) => classes.filter(Boolean).join(' ');
 
@@ -35,7 +35,7 @@ export function Empty({ title, description, icon: Icon = Inbox, action }) {
   return <div className="empty-state"><span className="empty-icon"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3>{description && <p>{description}</p>}{action}</div>;
 }
 
-export function Modal({ title, description, onClose, wide, children, className, closeLabel = 'Close dialog' }) {
+export function Modal({ title, description, onClose, wide, children, className }) {
   const ref = useRef();
   const titleId = useId();
   useEffect(() => {
@@ -49,7 +49,7 @@ export function Modal({ title, description, onClose, wide, children, className, 
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose();
   }}>
     <div className="modal-shell">
-      <header className="modal-head"><div><h2 id={titleId}>{title}</h2>{description && <p className="muted">{description}</p>}</div><Button variant="ghost" size="icon" icon={X} aria-label={closeLabel} onClick={onClose} /></header>
+      <header className="modal-head"><div><h2 id={titleId}>{title}</h2>{description && <p className="muted">{description}</p>}</div><Button variant="ghost" size="icon" icon={X} aria-label="Close dialog" onClick={onClose} /></header>
       {children}
     </div>
   </dialog>;
@@ -57,6 +57,13 @@ export function Modal({ title, description, onClose, wide, children, className, 
 
 export function Field({ label, hint, required, children, className }) {
   return <label className={cx('field', className)}><span className="field-label">{label}{required && <span aria-hidden="true" className="field-required"> *</span>}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>;
+}
+
+export function OptionalFields({ label, children, className }) {
+  return <details className={cx('field-disclosure', className)} onInvalid={e => { e.currentTarget.open = true; }}>
+    <summary><span>{label}</span><ChevronDown size={16} aria-hidden="true"/></summary>
+    <div className="field-disclosure-body">{children}</div>
+  </details>;
 }
 
 export function Tabs({ items, active, onChange, label = 'Section', className }) {

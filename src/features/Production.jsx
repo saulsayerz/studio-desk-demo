@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownToLine, ArrowRight, ChevronDown, Image, Plus, Search, X } from 'lucide-react';
-import { Button, Empty, Field, FolioHead, Modal, cx } from '../ui.jsx';
+import { Button, Empty, Field, FolioHead, Modal, OptionalFields, cx } from '../ui.jsx';
 import { routeHref, teamOwners } from '../access.js';
 import { DEMO_TODAY, addDays, currency, fmtDate, uid } from '../model.js';
 import { CATALOGUE } from './catalogue.js';
@@ -97,9 +97,7 @@ function SpecDialog({ item, onClose, onAdd }) {
         <p>{item.description}</p>
         <Facts entries={[
           ['Item code', item.code], ['Unit cost', `${currency(item.unitCost)} / ${item.unit}`],
-          ['Lead time', count(item.leadDays, 'day')], ['Dimensions', item.dimensions],
-          ['Materials', item.material], ['Finish', item.finish], ['Supplier', item.supplier], ['Past project', item.pastProject],
-          ['Build dates', item.historyStart && <><BuildDate date={item.historyStart}/> – <BuildDate date={item.historyEnd} year/></>],
+          ['Lead time', count(item.leadDays, 'day')],
         ]}/>
       </div>
     </div>
@@ -112,6 +110,13 @@ function SpecDialog({ item, onClose, onAdd }) {
       <Field label="Production start" required><input name="start" type="date" defaultValue={DEMO_TODAY} required/></Field>
       <Button variant="primary" icon={Plus} type="submit">Add spec to BOQ</Button>
     </form>
+    <OptionalFields label="Full specification and build history" className="production-spec-details">
+      <Facts entries={[
+        ['Dimensions', item.dimensions], ['Materials', item.material], ['Finish', item.finish],
+        ['Supplier', item.supplier], ['Past project', item.pastProject],
+        ['Build dates', item.historyStart && <><BuildDate date={item.historyStart}/> – <BuildDate date={item.historyEnd} year/></>],
+      ]}/>
+    </OptionalFields>
   </Modal>;
 }
 
@@ -222,28 +227,32 @@ function LineForm({ initial, onSave, onClose, editing = false }) {
   }}>
     <Field label="Item name" required><input autoFocus required pattern={'.*\\S.*'} maxLength={105} value={line.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Entry console"/></Field>
     <div className="form-grid">
-      <Field label="Category" required><input required pattern={'.*\\S.*'} value={line.category} onChange={e => set('category', e.target.value)}/></Field>
-      <Field label="Unit" required><input required pattern={'.*\\S.*'} value={line.unit} onChange={e => set('unit', e.target.value)}/></Field>
       <Field label="Quantity" required><input type="number" min="0.01" step="any" required value={line.quantity} onChange={e => set('quantity', e.target.value)}/></Field>
       <Field label="Unit cost (IDR)" required><input type="number" min="0" required value={line.unitCost} onChange={e => set('unitCost', e.target.value)}/></Field>
-      <Field label="Production start" required><input type="date" required value={line.start} onChange={e => set('start', e.target.value)}/></Field>
-      <Field label="Lead time (days)" required><input type="number" min="0" max="1000" required value={line.leadDays} onChange={e => set('leadDays', e.target.value)}/></Field>
-      <Field label="Dimensions"><input placeholder="W × D × H" value={line.dimensions || ''} onChange={e => set('dimensions', e.target.value)}/></Field>
-      <Field label="Materials"><input value={line.material || ''} onChange={e => set('material', e.target.value)}/></Field>
-      <Field label="Supplier"><input value={line.supplier || ''} onChange={e => set('supplier', e.target.value)}/></Field>
-      <Field label="Owner"><select value={line.owner || ''} onChange={e => set('owner', e.target.value)}>
-        <option value="">Unassigned</option>{teamOwners('production', line.owner).map(person => <option key={person}>{person}</option>)}
-      </select></Field>
     </div>
-    <Field label="Build photo (optional)" hint="JPEG, PNG or WebP up to 5 MB. A small copy is saved in this browser.">
-      <input type="file" accept={imageTypes.join(',')} disabled={photoPending} onChange={pickPhoto}/>
-    </Field>
-    {(photoPending || photoError) && <p className={cx('production-meta', photoError && 'production-flag')} role="status">{photoPending ? 'Preparing photo…' : photoError}</p>}
-    {line.image && <div className="production-photo-preview">
-      <ProductArt item={{ ...line, imageAlt: 'Local build photo preview' }} eager/>
-      <Button onClick={() => { set('image', ''); setPhotoError(''); }} disabled={photoPending}>Remove photo</Button>
-    </div>}
     <p className="production-estimate"><span>Line total <strong>{currency(lineTotal(line))}</strong></span><span>Estimated finish <strong><BuildDate date={addDays(line.start, line.leadDays)} year/></strong></span></p>
+    <OptionalFields label="Timing, specifications and photo">
+      <div className="form-grid">
+        <Field label="Production start" required><input type="date" required value={line.start} onChange={e => set('start', e.target.value)}/></Field>
+        <Field label="Lead time (days)" required><input type="number" min="0" max="1000" required value={line.leadDays} onChange={e => set('leadDays', e.target.value)}/></Field>
+        <Field label="Category" required><input required pattern={'.*\\S.*'} value={line.category} onChange={e => set('category', e.target.value)}/></Field>
+        <Field label="Unit" required><input required pattern={'.*\\S.*'} value={line.unit} onChange={e => set('unit', e.target.value)}/></Field>
+        <Field label="Dimensions"><input placeholder="W × D × H" value={line.dimensions || ''} onChange={e => set('dimensions', e.target.value)}/></Field>
+        <Field label="Materials"><input value={line.material || ''} onChange={e => set('material', e.target.value)}/></Field>
+        <Field label="Supplier"><input value={line.supplier || ''} onChange={e => set('supplier', e.target.value)}/></Field>
+        <Field label="Owner"><select value={line.owner || ''} onChange={e => set('owner', e.target.value)}>
+          <option value="">Unassigned</option>{teamOwners('production', line.owner).map(person => <option key={person}>{person}</option>)}
+        </select></Field>
+      </div>
+      <Field label="Build photo (optional)" hint="JPEG, PNG or WebP up to 5 MB. A small copy is saved in this browser.">
+        <input type="file" accept={imageTypes.join(',')} disabled={photoPending} onChange={pickPhoto}/>
+      </Field>
+      {(photoPending || photoError) && <p className={cx('production-meta', photoError && 'production-flag')} role="status">{photoPending ? 'Preparing photo…' : photoError}</p>}
+      {line.image && <div className="production-photo-preview">
+        <ProductArt item={{ ...line, imageAlt: 'Local build photo preview' }} eager/>
+        <Button onClick={() => { set('image', ''); setPhotoError(''); }} disabled={photoPending}>Remove photo</Button>
+      </div>}
+    </OptionalFields>
     <div className="form-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" icon={editing ? undefined : Plus} type="submit" disabled={photoPending}>{editing ? 'Save changes' : 'Add to BOQ'}</Button></div>
   </form>;
 }
@@ -353,12 +362,9 @@ function BillOfQuantities({ rows, total, library, project, focusId, update, onAd
   }
 
   return <>
-    <FolioHead title="Bill of quantities" subtitle={`${count(rows.length, 'line')} · ${currency(total)} total`} action={
-      <div className="production-head-actions">
-        <Button icon={ArrowDownToLine} onClick={() => downloadCsv(project, rows)} disabled={!rows.length}>Export BOQ</Button>
-        <Button variant="primary" icon={Plus} onClick={() => setEditor({ line: blankLine() })}>Add line</Button>
-      </div>
-    }/>
+    <FolioHead title="Bill of quantities" subtitle={`${count(rows.length, 'line')} · ${currency(total)} total`}
+      action={<Button variant="primary" icon={Plus} onClick={() => setEditor({ line: blankLine() })}>Add line</Button>}/>
+    {rows.length > 0 && <div className="production-boq-tools"><Button variant="ghost" icon={ArrowDownToLine} onClick={() => downloadCsv(project, rows)}>Export BOQ</Button></div>}
     {rows.length ? <ul className="production-ledger" aria-label="BOQ lines" role="list">
       {rows.map(row => {
         const source = library.find(item => item.id === row.catalogueId);
@@ -384,7 +390,7 @@ function BillOfQuantities({ rows, total, library, project, focusId, update, onAd
 }
 
 export default function Production({ state, project, update, go, focus = {} }) {
-  // The explicit workbench is the team entrance, not a replacement for the legacy archive URL.
+  // Bare #production and older item links still open Past builds.
   const view = focus.tab === 'workbench' || focus.tab === 'boq' ? focus.tab : 'library';
   const rows = state.boq.filter(row => row.projectId === project.id);
   const library = [...state.catalogue, ...CATALOGUE];

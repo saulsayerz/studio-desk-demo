@@ -1,32 +1,50 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, teamSection, visibleRecord, visibleWorkspace, workroomRoute } from '../src/access.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, sectionRoute, STUDIO_LEAD, TEAM_MEMBERS, TEAM_SECTIONS, teamFor, teamSection, visibleRecord, visibleWorkspace, workspaceHome } from '../src/access.js';
 import { initialState } from '../src/data.js';
 import { buildIcs, calendarEvents, designMilestones, getAlerts, notificationRecipients } from '../src/model.js';
 
 const as = (viewer, state = initialState()) => ({ ...state, viewer });
 const byId = (rows, id) => rows.find(row => row.id === id);
 
-test('the three-workspace index is the lead’s home without replacing the existing studio overview', () => {
+test('the lead starts at the three-workspace Home and each team persona starts at its team Home', () => {
   const home = { name: 'home', focus: {} };
   const overview = { name: 'overview', focus: {} };
-  assert.equal(homeFor(STUDIO_LEAD), 'home');
+  assert.deepEqual(homeFor(STUDIO_LEAD), home);
   assert.equal(routeFor(STUDIO_LEAD, home), home);
   assert.equal(routeFor(STUDIO_LEAD, overview), overview);
   for (const [team, people] of Object.entries(TEAM_MEMBERS)) for (const person of people) {
-    assert.equal(homeFor(person), team);
-    assert.deepEqual(routeFor(person, home), workroomRoute(team));
+    const teamHome = { name: team, focus: { tab: 'home' } };
+    assert.deepEqual(homeFor(person), teamHome);
+    assert.deepEqual(routeFor(person, home), teamHome);
+    assert.equal(routeFor(person, teamHome), teamHome);
+    assert.equal(routeFor(STUDIO_LEAD, teamHome), teamHome);
+    assert.equal(routeHref(teamHome.name, teamHome.focus), `#${team}?tab=home`);
   }
 });
 
-test('the Production entrance opens Workbench while old catalogue and chair links still resolve', () => {
-  const entrance = workroomRoute('production');
-  const chair = { name: 'production', focus: { item: 'chair-001' } };
-  assert.deepEqual(entrance, { name: 'production', focus: { tab: 'workbench' } });
-  assert.equal(routeFor('Alya', entrance), entrance);
-  assert.equal(routeFor('Alya', chair), chair);
+test('each tile links to a work page, without replacing legacy pages or record links', () => {
+  const expected = { design: 6, project: 7, production: 4 };
+  for (const [team, sections] of Object.entries(TEAM_SECTIONS)) {
+    const tiles = sections.map(([tab]) => sectionRoute(team, tab));
+    assert.equal(tiles.length, expected[team]);
+    assert.equal(new Set(tiles.map(({ name, focus }) => routeHref(name, focus))).size, tiles.length);
+    assert.ok(tiles.every(route => route.focus.tab !== 'home' && routeFor(TEAM_MEMBERS[team][0], route) === route));
+    assert.deepEqual(sectionRoute(team, teamSection(team)[0]), { name: team, focus: {} });
+  }
   assert.deepEqual(teamSection('production'), ['library', 'Past builds']);
-  assert.deepEqual(routeFor('Maya', entrance), workroomRoute('design'));
+  for (const [viewer, route] of [
+    ['Alya', { name: 'production', focus: { tab: 'workbench' } }],
+    ['Alya', { name: 'production', focus: { item: 'chair-001' } }],
+    ['Dimas', { name: 'project', focus: { tab: 'reports', id: 'report-51' } }],
+  ]) assert.equal(routeFor(viewer, route), route);
+});
+
+test('team Home never carries a focused record or lets another team open it', () => {
+  const withRecord = { name: 'production', focus: { tab: 'home', id: 'b-oak', item: 'chair-001', kind: 'boq' } };
+  assert.deepEqual(routeFor(STUDIO_LEAD, withRecord), workspaceHome('production'));
+  assert.deepEqual(routeFor('Alya', withRecord), workspaceHome('production'));
+  assert.deepEqual(routeFor('Maya', withRecord), workspaceHome('design'));
 });
 
 test('known personas land in the right workspace and restricted deep links lose their record focus', () => {
@@ -41,7 +59,7 @@ test('known personas land in the right workspace and restricted deep links lose 
     const calendar = { name: 'calendar', focus: { date: '2026-12-18' } };
     assert.equal(routeFor(person, calendar), calendar);
     for (const blocked of ['design', 'project', 'production', 'overview', 'assistant', 'checklist'].filter(name => name !== team)) {
-      assert.deepEqual(routeFor(person, { ...deepLink, name: blocked }), workroomRoute(team));
+      assert.deepEqual(routeFor(person, { ...deepLink, name: blocked }), workspaceHome(team));
     }
   }
   assert.deepEqual(routeFor('Maya', { ...deepLink, name: 'design' }), { name: 'design', focus: {} });

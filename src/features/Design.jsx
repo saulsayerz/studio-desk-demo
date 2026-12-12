@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
-import { Button, Field, FolioHead, Modal } from '../ui.jsx';
+import { Button, Field, FolioHead, Modal, OptionalFields } from '../ui.jsx';
 import { routeHref, TEAM_MEMBERS, teamOwners, teamSection } from '../access.js';
 import { addDays, currency, daysBetween, DEMO_TODAY, designMilestones, fmtDate, paymentDue, statusLabels, uid } from '../model.js';
 import './design.css';
@@ -17,7 +17,6 @@ const pages = {
   meetings: { title: 'Meeting notes', kind: 'meeting', add: 'Add meeting notes', description: 'Client check-ins and the actions agreed in them.' },
   invoices: { title: 'Invoice reminders', kind: 'invoice', add: 'Add invoice', description: 'Payment due dates, amounts, and milestone links.' },
 };
-const pageHref = tab => routeHref('design', { tab });
 const itemFocus = (tab, id) => ({ tab, id, kind: pages[tab].kind });
 const itemHref = (tab, id) => routeHref('design', itemFocus(tab, id));
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
@@ -46,11 +45,6 @@ export default function Design({ state, project, update, go, focus = {} }) {
   const [parsed, setParsed] = useState([]);
   const [importError, setImportError] = useState('');
 
-  useEffect(() => {
-    // Existing record hashes open a reader now, rather than scrolling to a row.
-    if (reading) window.scrollTo({ top: 0 });
-  }, [reading, focus.id, tab]);
-
   const inProject = row => row.projectId === project?.id;
   const inDesign = row => inProject(row) && row.division === 'design';
   const contracts = (state.designContracts || []).filter(inProject);
@@ -61,6 +55,7 @@ export default function Design({ state, project, update, go, focus = {} }) {
   const record = reading ? records[tab].find(item => item.id === focus.id) : null;
   const activeContract = contracts.find((x) => x.status === 'active');
   const milestones = tasks.filter(task => task.milestoneKey);
+  const linkedMilestone = milestones.find(task => task.id === invoiceDraft.milestoneId);
   const stagesFor = contract => tasks.filter(task => task.contractId === contract.id);
   const actionsFor = meeting => tasks.filter(task => task.meetingId === meeting.id || task.note === `Added from meeting ${meeting.id}.`);
   const invoiceDue = invoice => paymentDue({ tasks }, invoice);
@@ -264,14 +259,6 @@ export default function Design({ state, project, update, go, focus = {} }) {
           detail: <>{item.tab === 'invoices' ? 'Invoice reminder' : item.owner || 'Unassigned'} · Due <DateLabel date={item.due}/><DueNote value={dueStatus(item)}/></>,
         }))}/>
       </section>}
-      <nav className="design-contents" aria-labelledby="design-contents-title">
-        <h2 id="design-contents-title">Design pages</h2>
-        <ul role="list">
-          {Object.entries(pages).map(([slug, { title }]) => <li key={slug}><a href={pageHref(slug)}>{title}</a></li>)}
-          <li><a href={pageHref('requests')}>Team requests</a></li>
-          <li><a href={routeHref('calendar')}>Calendar</a></li>
-        </ul>
-      </nav>
     </>;
   } else if (reading) {
     let subtitle, action, details;
@@ -392,91 +379,96 @@ export default function Design({ state, project, update, go, focus = {} }) {
     {content}
 
     {modal === 'contract' && <Modal className="design-editor" title={editing ? 'Edit contract' : 'New client contract'}
-      description="Changing these dates does not move saved milestones. You can suggest an updated timeline separately." onClose={closeModal}>
+      description="Milestone dates stay as saved until you update the timeline." onClose={closeModal}>
       <form className="design-form" onSubmit={saveContract}>
-        <Field label="Contract name" required><input required value={contractForm.title} onChange={e => setContractForm({ ...contractForm, title: e.target.value })}/></Field>
+        <Field label="Contract name" required><input autoFocus required value={contractForm.title} onChange={e => setContractForm({ ...contractForm, title: e.target.value })}/></Field>
         <div className="form-grid">
-          <Field label="Reference"><input value={contractForm.reference || ''} onChange={e => setContractForm({ ...contractForm, reference: e.target.value })} placeholder="PO or agreement number"/></Field>
-          <Field label="Status"><select value={contractForm.status} onChange={e => setContractForm({ ...contractForm, status: e.target.value })}>
-            <option value="active">Active</option><option value="draft">Draft</option><option value="complete">Complete</option>
-          </select></Field>
           <Field label="Start date" required><input type="date" required value={contractForm.start} onChange={e => setContractForm({ ...contractForm, start: e.target.value })}/></Field>
           <Field label="End date" required><input type="date" required min={contractForm.start} value={contractForm.end} onChange={e => setContractForm({ ...contractForm, end: e.target.value })}/></Field>
         </div>
-        <Field label="Note"><textarea rows={3} value={contractForm.note || ''} onChange={e => setContractForm({ ...contractForm, note: e.target.value })}/></Field>
-        <Field label="Attachment name" hint="Demo only — no upload or external storage."><input value={contractForm.attachment || ''} onChange={e => setContractForm({ ...contractForm, attachment: e.target.value })} placeholder="e.g. signed-agreement.pdf"/></Field>
+        <OptionalFields label="Reference, status, note and attachment">
+          <div className="form-grid">
+            <Field label="Reference"><input value={contractForm.reference || ''} onChange={e => setContractForm({ ...contractForm, reference: e.target.value })} placeholder="PO or agreement number"/></Field>
+            <Field label="Status"><select value={contractForm.status} onChange={e => setContractForm({ ...contractForm, status: e.target.value })}>
+              <option value="active">Active</option><option value="draft">Draft</option><option value="complete">Complete</option>
+            </select></Field>
+          </div>
+          <Field label="Note"><textarea rows={3} value={contractForm.note || ''} onChange={e => setContractForm({ ...contractForm, note: e.target.value })}/></Field>
+          <Field label="Attachment name" hint="Demo only — no upload or external storage."><input value={contractForm.attachment || ''} onChange={e => setContractForm({ ...contractForm, attachment: e.target.value })} placeholder="e.g. signed-agreement.pdf"/></Field>
+        </OptionalFields>
         <EditorActions close={closeModal} save="Save contract"/>
       </form>
     </Modal>}
     {modal === 'task' && <Modal className="design-editor" title={taskEditing ? (isMilestone(taskDraft) ? 'Edit milestone' : 'Edit task') : 'Add a design task'}
-      description="The calendar and any linked invoice reminder use the dates you save here." onClose={closeModal}>
+      description="Dates also update the calendar and linked invoices." onClose={closeModal}>
       <form className="design-form" onSubmit={addTask}>
-        <Field label="Task" required><input required value={taskDraft.title} onChange={e => setTaskDraft({ ...taskDraft, title: e.target.value })} placeholder="What needs doing?"/></Field>
+        <Field label="Task" required><input autoFocus required value={taskDraft.title} onChange={e => setTaskDraft({ ...taskDraft, title: e.target.value })} placeholder="What needs doing?"/></Field>
         <Field label="Owner"><select value={taskDraft.owner} onChange={e => setTaskDraft({ ...taskDraft, owner: e.target.value })}>{teamOwners('design', tasks.find(t => t.id === taskEditing)?.owner).map(person => <option key={person}>{person}</option>)}</select></Field>
         <div className="form-grid">
           <Field label="Start date" required><input required type="date" value={taskDraft.start} onChange={e => setTaskDraft({ ...taskDraft, start: e.target.value })}/></Field>
           <Field label="Due date" required><input required min={taskDraft.start} type="date" value={taskDraft.due} onChange={e => setTaskDraft({ ...taskDraft, due: e.target.value })}/></Field>
         </div>
-        <details className="design-disclosure">
-          <summary>Follow-up and reminder</summary>
+        <OptionalFields label="Follow-up and reminder">
           <Field label="Follow-up"><textarea value={taskDraft.note} onChange={e => setTaskDraft({ ...taskDraft, note: e.target.value })} rows={3} maxLength={500}/></Field>
           <Field label="Remind me" hint="Days before due; uses your default if left blank."><input type="number" min="0" max="365" value={taskDraft.reminderDays ?? ''} onChange={e => setTaskDraft({ ...taskDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
-        </details>
+        </OptionalFields>
         <EditorActions close={closeModal} save={taskEditing ? 'Save task' : 'Add task'}/>
       </form>
     </Modal>}
     {modal === 'invoice' && <Modal className="design-editor" title={invoiceEditing ? 'Edit invoice reminder' : 'Add invoice reminder'}
-      description="Track a payment date. This does not send or pay an invoice." onClose={closeModal}>
+      description="Track a due date without sending or paying an invoice." onClose={closeModal}>
       <form className="design-form" onSubmit={addInvoice}>
-        <Field label="Invoice description" required><input required value={invoiceDraft.title} onChange={e => setInvoiceDraft({ ...invoiceDraft, title: e.target.value })}/></Field>
+        <Field label="Invoice description" required><input autoFocus required value={invoiceDraft.title} onChange={e => setInvoiceDraft({ ...invoiceDraft, title: e.target.value })}/></Field>
         <div className="form-grid">
           <Field label="Amount (IDR)" required><input required type="number" min="0" value={invoiceDraft.amount} onChange={e => setInvoiceDraft({ ...invoiceDraft, amount: e.target.value })}/></Field>
-          <Field label="Due date" required hint={invoiceDraft.milestoneId ? 'Used if the reminder is no longer linked to a milestone.' : undefined}>
+          <Field label="Due date" required hint={linkedMilestone ? 'Used only if you remove the milestone link.' : undefined}>
             <input required type="date" value={invoiceDraft.due} onChange={e => setInvoiceDraft({ ...invoiceDraft, due: e.target.value })}/>
           </Field>
         </div>
-        <Field label="Link to milestone" hint="Optional; the milestone’s current due date will be used.">
-          <select value={invoiceDraft.milestoneId || ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, milestoneId: e.target.value })}>
-            <option value="">No milestone · use invoice due date</option>
-            {milestones.map(item => <option key={item.id} value={item.id}>{item.title} · {fmtDate(item.due)}</option>)}
-          </select>
-        </Field>
-        <Field label="Remind me" hint="Days before due; leave blank to use your default."><input type="number" min="0" max="365" value={invoiceDraft.reminderDays ?? ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
+        {linkedMilestone && <p className="muted small">Follows {linkedMilestone.title} · due {fmtDate(linkedMilestone.due, { year: true })}.</p>}
+        <OptionalFields label="Milestone link and reminder">
+          <Field label="Link to milestone" hint="Use the milestone’s current due date.">
+            <select value={invoiceDraft.milestoneId || ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, milestoneId: e.target.value })}>
+              <option value="">No milestone · use invoice due date</option>
+              {milestones.map(item => <option key={item.id} value={item.id}>{item.title} · {fmtDate(item.due)}</option>)}
+            </select>
+          </Field>
+          <Field label="Remind me" hint="Days before due; leave blank to use your default."><input type="number" min="0" max="365" value={invoiceDraft.reminderDays ?? ''} onChange={e => setInvoiceDraft({ ...invoiceDraft, reminderDays: e.target.value === '' ? undefined : Number(e.target.value) })}/></Field>
+        </OptionalFields>
         <EditorActions close={closeModal} save="Save reminder"/>
       </form>
     </Modal>}
     {modal === 'minutes' && <Modal className="design-editor" title={meetingEditing ? 'Edit meeting notes' : 'Add meeting notes'}
-      description="Save the notes as written, or review which follow-ups should become tasks." onClose={closeModal}>
+      description="Save notes as written, or turn follow-ups into tasks." onClose={closeModal}>
       <form className="design-form" onSubmit={saveMeeting}>
         <div className="form-grid">
           <Field label="Meeting title" required><input required value={meetingTitle} onChange={e => setMeetingTitle(e.target.value)}/></Field>
           <Field label="Meeting date" required><input type="date" required value={meetingDate} onChange={e => { setMeetingDate(e.target.value); setParsed([]); }}/></Field>
         </div>
-        <Field label="Meeting notes" required><textarea rows={6} required value={minutes} onChange={e => {
+        <Field label="Meeting notes" required><textarea autoFocus rows={5} required value={minutes} onChange={e => {
           importVersion.current += 1; setMinutes(e.target.value); setParsed([]);
         }} placeholder="Write or paste the notes…"/></Field>
-        <details className="design-disclosure">
-          <summary>Import .txt notes</summary>
+        <OptionalFields label="Import notes or suggest follow-up tasks">
           <Field label="Plain-text file" hint="Up to 50 KB · stays in this browser."><input type="file" accept=".txt,text/plain" onChange={importMeetingFile}/></Field>
           {importError && <p className="design-late" role="alert">{importError}</p>}
-        </details>
-        <Button className="design-suggest" variant="secondary" disabled={!minutes.trim() || !meetingDate}
-          aria-expanded={parsed.length > 0} aria-controls="design-suggested-actions" onClick={parsed.length ? () => setParsed([]) : parseMinutes}>
-          {parsed.length ? 'Clear suggested tasks' : 'Suggest follow-up tasks'}
-        </Button>
-        <div className="design-review" id="design-suggested-actions" hidden={!parsed.length}>
-          <p>Uncheck anything that should stay a note.</p>
-          <ul role="list">{parsed.map((task, i) => {
-            const change = values => setParsed(all => all.map((x, j) => j === i ? { ...x, ...values } : x));
-            return <li key={`${task.title}-${i}`}>
-              <label className="design-check"><input type="checkbox" checked={task.selected} onChange={e => change({ selected: e.target.checked })}/><span>{task.title}</span></label>
-              <div className="form-grid">
-                <Field label="Owner"><select aria-label={`Suggested owner for ${task.title}`} value={task.owner} disabled={!task.selected} onChange={e => change({ owner: e.target.value })}>{designers.map(person => <option key={person}>{person}</option>)}</select></Field>
-                <Field label="Due date"><input aria-label={`Suggested due date for ${task.title}`} type="date" min={meetingDate} required={task.selected} value={task.due} disabled={!task.selected} onChange={e => change({ due: e.target.value })}/></Field>
-              </div>
-            </li>;
-          })}</ul>
-        </div>
+          <Button className="design-suggest" variant="secondary" disabled={!minutes.trim() || !meetingDate}
+            aria-expanded={parsed.length > 0} aria-controls="design-suggested-actions" onClick={parsed.length ? () => setParsed([]) : parseMinutes}>
+            {parsed.length ? 'Clear suggested tasks' : 'Suggest follow-up tasks'}
+          </Button>
+          <div className="design-review" id="design-suggested-actions" hidden={!parsed.length}>
+            <p>Uncheck anything that should stay a note.</p>
+            <ul role="list">{parsed.map((task, i) => {
+              const change = values => setParsed(all => all.map((x, j) => j === i ? { ...x, ...values } : x));
+              return <li key={`${task.title}-${i}`}>
+                <label className="design-check"><input type="checkbox" checked={task.selected} onChange={e => change({ selected: e.target.checked })}/><span>{task.title}</span></label>
+                <div className="form-grid">
+                  <Field label="Owner"><select aria-label={`Suggested owner for ${task.title}`} value={task.owner} disabled={!task.selected} onChange={e => change({ owner: e.target.value })}>{designers.map(person => <option key={person}>{person}</option>)}</select></Field>
+                  <Field label="Due date"><input aria-label={`Suggested due date for ${task.title}`} type="date" min={meetingDate} required={task.selected} value={task.due} disabled={!task.selected} onChange={e => change({ due: e.target.value })}/></Field>
+                </div>
+              </li>;
+            })}</ul>
+          </div>
+        </OptionalFields>
         <EditorActions close={closeModal} disabled={!minutes.trim() || !meetingTitle.trim() || !meetingDate}
           save={selectedCount ? `Save notes & ${selectedCount} ${selectedCount === 1 ? 'task' : 'tasks'}` : 'Save notes'}/>
       </form>
