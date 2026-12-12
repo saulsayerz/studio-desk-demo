@@ -17,7 +17,7 @@ const sections = [
     { item: 'Weekly report', detail: 'Open a draft from the report list, edit or submit it for review, and approve it as the studio lead or project manager.', links: [['Project → Weekly reports', '#project?tab=reports']] },
     { item: 'Payments and conflicts', detail: 'Set deposit and balance instalments against a contract with your own amounts and dates. An instalment can wait for delivery confirmation. Overlapping bookings at one site area are flagged.', links: [['Project → Payments', '#project?tab=payments'], ['Project → Schedule conflicts', '#project?tab=vendors']] },
     { item: 'RFI and RFC requests', detail: 'Send a Request for Information or Request for Confirmation to a team or a named recipient. Track the reply on the same thread.', links: [['Project → RFI / RFC', '#project?tab=requests']] },
-    { item: 'The related team receives the request and answers back', detail: 'Try a Project → Design RFC. Switch Acting as to Maya and open the request from Inbox or Team → Team requests. The reply appears on the same Project thread; no other Project records are shared with Design.', links: [['Design → Team requests', '#design?tab=requests'], ['Production → Team requests', '#production?tab=requests']] },
+    { item: 'The related team receives the request and answers back', detail: 'Try a Project → Design RFC. Switch Acting as to Maya and open the request from Inbox or Design Home → Work pages → Team requests. The reply appears on the same Project thread; no other Project records are shared with Design.', links: [['Design → Team requests', '#design?tab=requests'], ['Production → Team requests', '#production?tab=requests']] },
   ] },
   { title: 'Production', summary: 'Build specifications, costs and dates', rows: [
     { item: 'BOQ builder', detail: 'Add a custom line or reuse a spec. Quantity and unit cost calculate the line and BOQ totals.', links: [['Production → Bill of quantities', '#production?tab=boq']] },
@@ -35,7 +35,7 @@ const sections = [
     { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch between week and month and open the original record. Under Filters and export, Studio lead can filter all teams; team views and .ics exports show only that team’s dates and shared requests. There is no live sync.', links: [['Studio calendar', '#calendar']] },
     { item: 'Team views and real accounts', detail: 'Acting as opens the chosen role’s Home and scopes its records, search and calendar. Try Maya for Design only, or Studio lead for all three workspaces. It is a browser role preview, not real sign-in, permissions or cross-device sync.', status: 'simulation', links: [['Try Acting as', 'persona']] },
   ] },
-  { title: 'AI assistant (phase 3)', summary: 'Scripted previews, not an AI integration', rows: [
+  { title: 'Ask AI · JR assistant', summary: 'Scripted previews, not an AI integration', rows: [
     { item: 'Reads contracts', detail: 'The preview lists dates from saved contract fields. It does not read or interpret an uploaded agreement.', status: 'preview', links: [['Assistant → Contract dates', '#assistant?preview=contract']] },
     { item: 'Drafts reports', detail: 'The preview uses rules to summarize sample records. It never submits a report automatically; a person reviews and submits the draft in Project.', status: 'preview', links: [['Assistant → Draft a weekly update', '#assistant?preview=report']] },
     { item: 'Thread and activity digest', detail: 'See open RFI/RFC items, recorded decisions and recent replies. This pulls from the current project; it does not summarize WhatsApp or use a connected model.', status: 'preview', links: [['Assistant → Request digest', '#assistant?preview=requests']] },
@@ -47,7 +47,7 @@ const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', p
 export default function Checklist({ onPreviewNotification, onPersona }) {
   const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
-    <p className="coverage-intro">Try each Studio Desk workflow below. Start in Design, Project, or Production. Use <strong>Team</strong> at the bottom to find every work page, <strong>Schedule</strong> for dates, and the <strong>••• menu</strong> to switch projects or preview a role. Changes stay in this browser.</p>
+    <p className="coverage-intro">Try each Studio Desk workflow below. Choose Design, Project, or Production from <strong>Home</strong> to find its work pages. Use <strong>Schedule</strong> for dates, <strong>Ask AI</strong> for JR’s preview, and the <strong>••• menu</strong> to switch projects or preview a role. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }) => <Sheet className="coverage-section" key={title} title={title} meta={summary}>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
         <div className="coverage-copy"><h3>{item}</h3><p>{detail}</p></div>

@@ -10,7 +10,7 @@ export default function WorkInbox({ state, project, team, onOpen }) {
   const featured = requests.find(r => !team || r.to === team);
   const alerts = getAlerts(state, project.id).filter(item => item.kind !== 'request' && (item.kind !== 'report' || REVIEWERS.includes(state.viewer)));
   const otherRequests = requests.filter(r => r !== featured);
-  const requestHref = r => routeHref(team || r.to, { tab: 'requests', id: r.id, kind: 'request' });
+  const requestHref = r => routeHref(team || r.to, { tab: 'requests', id: r.id, kind: 'request', via: 'inbox' });
   const routing = r => `${r.number} · ${DIVISIONS[r.from].name} → ${DIVISIONS[r.to].name}`;
   return <div className="inbox-page">
     <FolioHead title="Inbox" subtitle="Only updates that need a response"/>

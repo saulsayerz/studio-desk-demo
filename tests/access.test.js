@@ -40,30 +40,49 @@ test('the team page directories retain all work pages, legacy routes and record 
   ]) assert.equal(routeFor(viewer, route), route);
 });
 
-test('bottom navigation keeps the lead in the active team context without changing old deep links', () => {
-  assert.deepEqual(bottomNavigation(STUDIO_LEAD, homeFor(STUDIO_LEAD)), []);
-  for (const team of Object.keys(TEAM_SECTIONS)) {
-    const home = workspaceHome(team);
-    const nav = bottomNavigation(STUDIO_LEAD, home);
-    assert.deepEqual(nav.map(item => item.label), ['Schedule', 'Team', 'Inbox']);
-    assert.deepEqual(nav.map(item => item.href), [`#calendar?from=${team}`, `#teams?from=${team}`, `#inbox?from=${team}`]);
-    const onSchedule = bottomNavigation(STUDIO_LEAD, { name: 'calendar', focus: { from: team } });
-    assert.deepEqual(onSchedule.map(item => item.label), ['Home', 'Schedule', 'Inbox', 'Team']);
-    assert.equal(onSchedule[0].href, `#${team}?tab=home`);
-    assert.deepEqual(onSchedule.filter(item => item.active).map(item => item.label), ['Schedule']);
-    assert.equal(bottomNavigation(STUDIO_LEAD, { name: team, focus: { tab: 'requests', id: 'req-024' } })[2].active, true);
+test('the same dock is visible across Home, work and tools with a distinct Ask AI destination', () => {
+  const labels = ['Home', 'Schedule', 'Inbox', 'Ask AI'];
+  const route = (name, focus = {}) => ({ name, focus });
+  for (const [viewer, team] of [[STUDIO_LEAD, 'project'], ['Maya', 'design'], ['Dimas', 'project'], ['Alya', 'production']]) {
+    const home = homeFor(viewer);
+    const hrefs = [routeHref(home.name, home.focus), '#calendar', '#inbox', '#assistant'];
+    for (const [selected, current] of [
+      ['Home', home], ['Home', workspaceHome(team)], ['Home', route(team)],
+      ['Home', route(team, { tab: 'requests', id: 'req-024' })],
+      ['Schedule', route('calendar', { from: team, date: '2026-12-18' })],
+      ['Inbox', route('inbox')], ['Inbox', route(team, { tab: 'requests', id: 'req-024', via: 'inbox' })],
+      ['Ask AI', route('assistant')], ['Ask AI', route('assistant', { preview: 'contract' })],
+    ]) {
+      const nav = bottomNavigation(viewer, current);
+      assert.deepEqual(nav.map(item => item.label), labels);
+      assert.deepEqual(nav.map(item => item.href), hrefs);
+      assert.deepEqual(nav.filter(item => item.active).map(item => item.label), [selected]);
+    }
   }
 });
 
-test('team personas cannot point Team or Inbox at another workspace through a shared route', () => {
+test('retired Teams links open the combined Home without exposing other teams', () => {
+  assert.deepEqual(routeFor(STUDIO_LEAD, { name: 'teams', focus: {} }), homeFor(STUDIO_LEAD));
+  assert.deepEqual(routeFor(STUDIO_LEAD, { name: 'teams', focus: { from: 'invalid' } }), homeFor(STUDIO_LEAD));
+  for (const team of Object.keys(TEAM_SECTIONS)) {
+    assert.deepEqual(routeFor(STUDIO_LEAD, { name: 'teams', focus: { from: team, id: 'record' } }), workspaceHome(team));
+  }
   for (const [viewer, team, other] of [['Maya', 'design', 'project'], ['Dimas', 'project', 'production'], ['Alya', 'production', 'design']]) {
-    for (const name of ['calendar', 'inbox', 'teams']) {
+    assert.deepEqual(routeFor(viewer, { name: 'teams', focus: {} }), workspaceHome(team));
+    assert.deepEqual(routeFor(viewer, { name: 'teams', focus: { from: other } }), workspaceHome(team));
+  }
+});
+
+test('team personas cannot use shared tools or an Inbox origin to switch workspaces', () => {
+  for (const [viewer, team, other] of [['Maya', 'design', 'project'], ['Dimas', 'project', 'production'], ['Alya', 'production', 'design']]) {
+    for (const name of ['calendar', 'inbox', 'assistant']) {
       const requested = { name, focus: { from: other } };
       assert.equal(routeFor(viewer, requested), requested);
       assert.equal(workspaceContext(viewer, requested), team);
-      assert.deepEqual(bottomNavigation(viewer, requested).map(item => item.href), [`#${team}?tab=home`, '#calendar', '#inbox', '#teams']);
     }
-    assert.deepEqual(bottomNavigation(viewer, { name: other, focus: {} }).map(item => item.href), ['#calendar', '#teams', '#inbox']);
+    const foreignThread = { name: other, focus: { tab: 'requests', id: 'req-024', via: 'inbox' } };
+    assert.deepEqual(routeFor(viewer, foreignThread), workspaceHome(team));
+    assert.equal(bottomNavigation(viewer, foreignThread).find(item => item.active).label, 'Home');
   }
 });
 
@@ -85,7 +104,7 @@ test('known personas land in the right workspace and restricted deep links lose 
     assert.equal(routeFor(person, request), request);
     const calendar = { name: 'calendar', focus: { date: '2026-12-18' } };
     assert.equal(routeFor(person, calendar), calendar);
-    for (const blocked of ['design', 'project', 'production', 'overview', 'assistant', 'checklist'].filter(name => name !== team)) {
+    for (const blocked of ['design', 'project', 'production', 'overview', 'checklist'].filter(name => name !== team)) {
       assert.deepEqual(routeFor(person, { ...deepLink, name: blocked }), workspaceHome(team));
     }
   }

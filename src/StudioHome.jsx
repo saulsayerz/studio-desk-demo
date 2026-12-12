@@ -1,6 +1,7 @@
-import { ArrowUp } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { useRef } from 'react';
 import { routeHref, sectionRoute, STUDIO_LEAD, workspaceHome } from './access.js';
-import { DeskRow, ProfileButton, ReturnLink, teamDescriptions } from './DeskNavigation.jsx';
+import { DeskRow, ProfileButton, ReturnLink, TeamPageLinks, teamDescriptions } from './DeskNavigation.jsx';
 import { DEMO_TODAY, DIVISIONS, fmtDate } from './model.js';
 import './studio-home.css';
 
@@ -43,6 +44,7 @@ function priorities(team, state, project) {
 }
 
 export function TeamHome({ team, state, project, onSettings }) {
+  const pages = useRef(null);
   return <div className="forma-home team-home">
     <header className="forma-home-header">
       {state.viewer === STUDIO_LEAD ? <ReturnLink to={workspaceHome()}>Studio Desk</ReturnLink> : <span className="studio-wordmark">Studio Desk</span>}
@@ -50,7 +52,13 @@ export function TeamHome({ team, state, project, onSettings }) {
     </header>
     <div className="team-intro">
       <h1 id="page-title">{DIVISIONS[team].name}</h1>
-      <p>{teamDescriptions[team]}</p>
+      <div className="team-intro-links">
+        <p>{teamDescriptions[team]}</p>
+        <button className="text-button" type="button" onClick={() => {
+          pages.current?.focus({ preventScroll: true });
+          pages.current?.scrollIntoView({ block: 'start' });
+        }}>Browse work pages <ChevronDown size={15} aria-hidden="true"/></button>
+      </div>
     </div>
     <nav className="forma-list team-priorities" aria-label={`${DIVISIONS[team].name} priorities`}>
       {priorities(team, state, project).map(([tab, title, detail, id, kind = 'request']) => {
@@ -58,6 +66,7 @@ export function TeamHome({ team, state, project, onSettings }) {
         return <DeskRow key={tab} href={routeHref(route.name, { ...route.focus, ...(id && { id, kind }) })} title={title} detail={detail}/>;
       })}
     </nav>
+    <TeamPageLinks team={team} headingRef={pages}/>
   </div>;
 }
 
@@ -76,11 +85,5 @@ export default function StudioHome({ viewer, onSettings }) {
         return <DeskRow key={team} href={routeHref(route.name, route.focus)} title={DIVISIONS[team].name} detail={description} icon={<TeamIcon team={team}/>}/>;
       })}
     </nav>
-    <div className="studio-ask">
-      <a className="ask-jr" href={routeHref('assistant', { preview: 'risks' })}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5c1.1 3.6 2.9 5.4 6.5 6.5C10.9 9.1 9.1 10.9 8 14.5 6.9 10.9 5.1 9.1 1.5 8 5.1 6.9 6.9 5.1 8 1.5Z"/></svg>
-        <span>Ask JR about your work</span><ArrowUp size={21} aria-hidden="true"/>
-      </a>
-    </div>
   </div>;
 }

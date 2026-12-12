@@ -1,6 +1,6 @@
 # Studio Desk
 
-Studio Desk is a mobile-first, browser-based demo for Design, Project, and Production teams. It follows Fajar’s Forma prototype with team priorities and four bottom tabs: **Home**, **Schedule**, **Inbox**, and **Team**. The Team tab reaches every work page. Choose the active project and demo role from the profile or **•••** menu.
+Studio Desk is a mobile-first, browser-based demo for Design, Project, and Production teams. Fajar’s Forma design uses one bottom bar from the first screen: **Home**, **Schedule**, **Inbox**, and **Ask AI**. Choose a team from Home to see its priorities and all its work pages. Ask AI opens the scripted JR assistant preview. Choose the active project and demo role from the profile or **•••** menu.
 
 The repository is a **front-end prototype**, not a production service. **Acting as** previews which records and pages each team sees. It uses sample content and saves changes in the current browser. There is no server, sign-in, enforced permissions, external notification delivery, or connected AI. See [the demo guide](docs/README.md) and [the product requirements](docs/spec.md).
 

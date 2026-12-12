@@ -1,8 +1,8 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, House, Inbox, UsersRound } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, House, Inbox, Sparkles } from 'lucide-react';
 import { useId } from 'react';
-import { bottomNavigation, routeHref, sectionRoute, STUDIO_LEAD, TEAM_SECTIONS, workspaceHome } from './access.js';
+import { bottomNavigation, routeHref, sectionRoute, STUDIO_LEAD, TEAM_SECTIONS } from './access.js';
 import { DIVISIONS } from './model.js';
-import { Field, FolioHead } from './ui.jsx';
+import { Field } from './ui.jsx';
 
 export const teamDescriptions = { design: 'JRDS Design Studio', project: 'JRDS Project', production: 'PT. GFB' };
 
@@ -36,46 +36,27 @@ export function ReturnLink({ to, children }) {
   return <a className="room-return" href={routeHref(to.name, to.focus)}><ChevronLeft size={15} aria-hidden="true"/>{children}</a>;
 }
 
-const dockIcons = { Home: House, Schedule: CalendarDays, Inbox, Team: UsersRound };
+const dockIcons = { Home: House, Schedule: CalendarDays, Inbox, 'Ask AI': Sparkles };
 
-export function BottomNav({ viewer, route, atTeamHome }) {
-  const items = bottomNavigation(viewer, route);
-  if (!items.length) return null;
-  return <nav className={atTeamHome ? 'team-dock' : 'desk-dock'} aria-label="Bottom navigation"><div className="desk-dock-inner">
-    {items.map(({ label, href, active }) => {
+export function BottomNav({ viewer, route }) {
+  return <nav className="desk-dock" aria-label="Bottom navigation"><div className="desk-dock-inner">
+    {bottomNavigation(viewer, route).map(({ label, href, active }) => {
       const Icon = dockIcons[label];
       return <a key={label} href={href} aria-current={active ? 'page' : undefined}>
-        {!atTeamHome && <span className="dock-icon"><Icon size={20} strokeWidth={1.8} aria-hidden="true"/></span>}{label}
+        <span className="dock-icon"><Icon size={20} strokeWidth={1.8} aria-hidden="true"/></span>{label}
       </a>;
     })}
   </div></nav>;
 }
 
-const teamWork = { design: 'Contracts, stages and invoices', project: 'Deliveries, requests and reports', production: 'Production dates, issues and BOQ' };
-
-export function PageDirectory({ team, project, viewer }) {
-  if (!team) return <div className="teams-directory">
-    <FolioHead title="Teams" subtitle={`${project.name} / Shared project`}/>
-    <nav className="forma-list teams-list" aria-label="Team directories">
-      {Object.entries(teamDescriptions).map(([id, name]) => <DeskRow key={id} href={routeHref('teams', { from: id })} title={name} detail={teamWork[id]}/>)}
-    </nav>
-    <section className="teams-quick" aria-labelledby="quick-actions-title">
-      <h2 id="quick-actions-title">Quick actions</h2>
-      <DeskRow href={routeHref('design', { tab: 'meetings' })} title="Turn notes into tasks" detail="Review assignments before saving"/>
-      <DeskRow href={routeHref('production')} title="Find furniture" detail="Search past builds by code or photo"/>
-    </section>
-  </div>;
-  const home = workspaceHome(team);
-  const name = DIVISIONS[team].name;
-  return <div className="teams-directory">
-    <FolioHead title={`${name} pages`} subtitle={`${project.name} / ${teamDescriptions[team]}`}/>
-    <nav className="forma-list teams-list" aria-label={`${name} pages`}>
-      <DeskRow href={routeHref(home.name, home.focus)} title={`${name} Home`} detail="Open the team’s priorities"/>
+export function TeamPageLinks({ team, headingRef }) {
+  return <section className="team-pages" aria-labelledby="team-pages-heading">
+    <h2 id="team-pages-heading" ref={headingRef} tabIndex={-1}>Work pages</h2>
+    <nav className="forma-list team-page-list" aria-label={`${DIVISIONS[team].name} pages`}>
       {TEAM_SECTIONS[team].map(([id, title]) => {
         const route = sectionRoute(team, id);
         return <DeskRow key={id} href={routeHref(route.name, route.focus)} title={title} detail={pageDescriptions[team][id]}/>;
       })}
     </nav>
-    {viewer === STUDIO_LEAD && <a className="folio-back" href={routeHref('teams')}><ChevronLeft size={16} aria-hidden="true"/>All teams</a>}
-  </div>;
+  </section>;
 }

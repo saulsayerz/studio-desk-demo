@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronRight, MessageSquare, Plus } from 'lucide-react';
 import { Badge, Button, Empty, Field, FolioHead, OptionalFields, Sheet } from './ui.jsx';
-import { STUDIO_LEAD, TEAM_MEMBERS, requestSharedWith, routeHref } from './access.js';
+import { isInboxThread, STUDIO_LEAD, TEAM_MEMBERS, requestSharedWith, routeHref } from './access.js';
 import { DEMO_TODAY, DIVISIONS, fmtDate, recipientLabel, uid } from './model.js';
 
 const label = team => DIVISIONS[team]?.name || 'Studio';
@@ -16,6 +16,7 @@ export default function TeamRequests({ state, project, update, team, focus, go }
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const title = team === 'project' ? 'RFI / RFC' : 'Team requests';
   const selected = focus.id && rows.find(r => r.id === focus.id);
+  const fromInbox = isInboxThread({ name: team, focus });
   const grouped = [
     ['Needs our reply', rows.filter(r => r.status === 'open' && r.to === team)],
     ['Waiting on another team', rows.filter(r => r.status === 'open' && r.from === team)],
@@ -77,7 +78,10 @@ export default function TeamRequests({ state, project, update, team, focus, go }
         {state.viewer === STUDIO_LEAD && <a className="folio-back" href={routeHref(selected.to, requestFocus(selected.id))}>Open in {label(selected.to)} <ArrowRight size={16} aria-hidden="true"/></a>}
       </div>}
     </>}
-    <a className="folio-back" href={routeHref(team, requestFocus())}>Back to requests</a>
+    <div className="request-reader-links">
+      {fromInbox && <a className="folio-back" href={routeHref('inbox')}>Back to Inbox</a>}
+      <a className="folio-back" href={routeHref(team, requestFocus())}>{fromInbox ? 'All requests' : 'Back to requests'}</a>
+    </div>
   </Sheet>;
 
   return <div className="request-register">

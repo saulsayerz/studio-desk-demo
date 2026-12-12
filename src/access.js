@@ -37,8 +37,10 @@ export function routeHref(name, focus = {}) {
 
 export function routeFor(viewer, route) {
   const team = teamFor(viewer);
-  const shared = ['calendar', 'inbox', 'teams'];
-  const allowed = team ? [team, ...shared] : ['home', 'overview', ...shared, ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
+  // The former Teams directory is now part of Home. Keep old bookmarks working.
+  if (route.name === 'teams') return workspaceHome(team || (Object.hasOwn(TEAM_SECTIONS, route.focus.from) ? route.focus.from : null));
+  const shared = ['calendar', 'inbox', 'assistant'];
+  const allowed = team ? [team, ...shared] : ['home', 'overview', ...shared, ...Object.keys(DIVISIONS), 'checklist'];
   if (!allowed.includes(route.name)) return homeFor(viewer);
   if (Object.hasOwn(TEAM_SECTIONS, route.name) && route.focus.tab === 'home') {
     // A team home is an index, never a record deep link.
@@ -55,21 +57,19 @@ export function workspaceContext(viewer, route) {
     : Object.hasOwn(TEAM_SECTIONS, route.focus.from) ? route.focus.from : null);
 }
 
+export const isInboxThread = route => Object.hasOwn(TEAM_SECTIONS, route.name)
+  && route.focus.tab === 'requests' && Boolean(route.focus.id) && route.focus.mode !== 'new' && route.focus.via === 'inbox';
+
 export function bottomNavigation(viewer, requestedRoute) {
   const route = routeFor(viewer, requestedRoute);
-  if (route.name === 'home') return [];
-  const ownTeam = teamFor(viewer);
-  const team = workspaceContext(viewer, route);
-  const context = !ownTeam && team ? { from: team } : {};
-  const home = workspaceHome(team);
-  const onTeamHome = route.name === team && route.focus.tab === 'home';
-  const section = route.name === 'calendar' ? 'Schedule' : route.name === 'inbox' || (route.focus.tab === 'requests' && route.focus.id) ? 'Inbox'
-    : route.name === 'teams' || route.name === team ? 'Team' : 'Home';
+  const home = homeFor(viewer);
+  const section = route.name === 'calendar' ? 'Schedule'
+    : route.name === 'inbox' || isInboxThread(route) ? 'Inbox'
+    : route.name === 'assistant' ? 'Ask AI' : 'Home';
   const destinations = [
-    ['Home', routeHref(home.name, home.focus)], ['Schedule', routeHref('calendar', context)],
-    ['Inbox', routeHref('inbox', context)], ['Team', routeHref('teams', context)],
+    ['Home', routeHref(home.name, home.focus)], ['Schedule', routeHref('calendar')],
+    ['Inbox', routeHref('inbox')], ['Ask AI', routeHref('assistant')],
   ];
-  if (onTeamHome) return [destinations[1], destinations[3], destinations[2]].map(([label, href]) => ({ label, href }));
   return destinations.map(([label, href]) => ({ label, href, active: section === label }));
 }
 
