@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { visibleWorkspace } from '../src/access.js';
 import { initialState } from '../src/data.js';
-import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, designMilestones, eventsOn, getAlerts, layoutWeekRanges, makeUpdate, notificationRecipients, paymentDue, paymentWaitsForDelivery, vendorConflicts, weekStart } from '../src/model.js';
+import { addDays, buildIcs, calendarEvents, daysBetween, DEMO_TODAY, designMilestones, eventsOn, getAlerts, inboxQueues, layoutWeekRanges, makeUpdate, notificationRecipients, paymentDue, paymentWaitsForDelivery, vendorConflicts, weekStart } from '../src/model.js';
 
 test('calendar aligns to Monday and preserves dates across months and years', () => {
   assert.equal(weekStart(DEMO_TODAY), '2026-12-14');
@@ -119,6 +120,41 @@ test('approval notices label both reviewers and clear on approval', () => {
   assert.deepEqual(notificationRecipients(getAlerts(s).find(n => n.id === id)), ['Studio lead', 'Project manager']);
   s.reports[1].reviewStatus = 'approved';
   assert.ok(!getAlerts(s).some(n => n.id === id));
+});
+
+test('Inbox separates response work from deadlines without repeating requests', () => {
+  const s = initialState();
+  const { requests, followUps, deadlines } = inboxQueues(s, 'laras');
+  assert.deepEqual(requests.map(r => [r.id, r.due]), [['req-024', '2026-12-16'], ['req-025', '2026-12-18']]);
+  assert.ok(followUps.some(item => item.label === 'Schedule conflict'));
+  assert.ok(followUps.some(item => item.label === 'Issue flagged'));
+  assert.equal(deadlines[0].label, 'Overdue');
+  assert.ok(deadlines.some(item => item.label === 'Due today'));
+  assert.ok(deadlines.some(item => item.itemId === 'del-41'));
+  assert.ok(deadlines.every(item => item.kind !== 'request' && item.projectId === 'laras'));
+  assert.deepEqual(deadlines.map(item => item.date), deadlines.map(item => item.date).sort());
+
+  s.requests[0].status = 'answered';
+  s.tasks.find(t => t.id === 't-concept').status = 'done';
+  s.preferences.invoices = false;
+  const updated = inboxQueues(s, 'laras');
+  assert.ok(!updated.requests.some(r => r.id === 'req-024'));
+  assert.ok(!updated.deadlines.some(item => item.itemId === 't-concept' || item.kind === 'invoice'));
+});
+
+test('Inbox keeps sent requests and reviewer decisions in the correct role', () => {
+  const s = initialState();
+  Object.assign(s.reports[1], { status: 'published', reviewStatus: 'pending' });
+  const inbox = (viewer, team) => inboxQueues(visibleWorkspace({ ...s, viewer }), 'laras', team);
+  const dimas = inbox('Dimas', 'project');
+  assert.deepEqual(dimas.requests.map(r => r.id), ['req-025']);
+  assert.deepEqual(dimas.waiting.map(r => r.id), ['req-024']);
+  assert.ok(!dimas.followUps.some(item => item.kind === 'report'));
+  assert.ok(inbox('Project manager', 'project').followUps.some(item => item.itemId === 'report-51'));
+  assert.ok(inbox('Studio lead').followUps.some(item => item.itemId === 'report-51'));
+  assert.deepEqual(inbox('Maya', 'design').requests.map(r => r.id), ['req-024']);
+  assert.ok(inbox('Maya', 'design').deadlines.every(item => item.division === 'design'));
+  assert.deepEqual(inbox('Alya', 'production').waiting.map(r => r.id), ['req-025']);
 });
 
 test('a named RFC and its reply label the intended recipients in the pop-up', () => {

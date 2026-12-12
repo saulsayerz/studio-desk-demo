@@ -22,17 +22,10 @@
 .team-home { padding-block-start: max(env(safe-area-inset-top), clamp(25px, calc(100dvh - 792px), 52px)); padding-block-end: 30px; }
 .team-intro { margin-block-start: clamp(29px, calc(100dvh - 793px), 51px); }
 .team-intro h1 { font-size: 36px; font-weight: 650; line-height: 1.22; letter-spacing: -.032em; }
-.team-intro-links { display: flex; align-items: center; justify-content: space-between; gap: 0 12px; flex-wrap: wrap; }
-.team-intro-links p { margin-top: 0; }
-.team-intro-links .text-button { min-height: 44px; font-size: 13px; }
-.team-priorities { margin-block-start: clamp(16px, calc(100dvh - 810px), 34px); }
-.team-priorities .forma-row { min-height: clamp(83px, calc(100dvh - 733px), 111px); padding-right: 14px; }
-.team-priorities .forma-row strong { font-size: 19px; font-weight: 650; }
-.team-priorities .forma-row small { margin-top: 8px; }
-.team-pages { margin-block-start: clamp(24px, 5vw, 38px); }
-.team-pages h2 { margin-bottom: 13px; font-size: 20px; font-weight: 650; scroll-margin-top: 20px; }
-.team-page-list .forma-row { min-height: 70px; }
-.team-page-list .forma-row:last-child { border-bottom: 1px solid var(--line); }
+.team-links { margin-block-start: clamp(28px, calc(100dvh - 790px), 54px); border-block-end: 1px solid var(--line); }
+.team-links .forma-row { min-height: 112px; padding: 18px 14px 18px 0; }
+.team-links .forma-row strong { font-size: 20px; }
+.team-links .forma-row small { margin-top: 6px; font-size: 16px; }
 @media (min-width: 741px) {
   .studio-intro h1 { font-size: 34px; }
   .team-intro h1 { font-size: 40px; }

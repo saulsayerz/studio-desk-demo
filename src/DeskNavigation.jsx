@@ -1,16 +1,9 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, House, Inbox, Sparkles } from 'lucide-react';
 import { useId } from 'react';
-import { bottomNavigation, routeHref, sectionRoute, STUDIO_LEAD, TEAM_SECTIONS } from './access.js';
-import { DIVISIONS } from './model.js';
+import { bottomNavigation, routeHref, STUDIO_LEAD } from './access.js';
 import { Field } from './ui.jsx';
 
 export const teamDescriptions = { design: 'JRDS Design Studio', project: 'JRDS Project', production: 'PT. GFB' };
-
-const pageDescriptions = {
-  design: { overview: 'Stages and dates from the agreement', contracts: 'Client agreements', tasks: 'Deadlines, owners and follow-up', invoices: 'Dates and reminders', meetings: 'Notes and next steps', requests: 'Questions and replies' },
-  project: { overview: 'Upcoming site work', sites: 'Project locations', vendors: 'Bookings and deliveries', contracts: 'Supplier agreements', reports: 'Drafts and approvals', payments: 'Supplier instalments', requests: 'Questions and confirmations' },
-  production: { workbench: 'Builds and flags', library: 'Reusable specifications', boq: 'Quantities and costs', requests: 'Questions and replies' },
-};
 
 export function ProfileButton({ viewer, onClick, menu }) {
   const initials = viewer === STUDIO_LEAD ? 'MP' : viewer.split(/\s+/).map(name => name[0]).slice(0, 2).join('').toUpperCase();
@@ -47,16 +40,4 @@ export function BottomNav({ viewer, route }) {
       </a>;
     })}
   </div></nav>;
-}
-
-export function TeamPageLinks({ team, headingRef }) {
-  return <section className="team-pages" aria-labelledby="team-pages-heading">
-    <h2 id="team-pages-heading" ref={headingRef} tabIndex={-1}>Work pages</h2>
-    <nav className="forma-list team-page-list" aria-label={`${DIVISIONS[team].name} pages`}>
-      {TEAM_SECTIONS[team].map(([id, title]) => {
-        const route = sectionRoute(team, id);
-        return <DeskRow key={id} href={routeHref(route.name, route.focus)} title={title} detail={pageDescriptions[team][id]}/>;
-      })}
-    </nav>
-  </section>;
 }

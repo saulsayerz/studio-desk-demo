@@ -122,8 +122,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .forma-row-copy strong { font-size: 16px; font-weight: 650; line-height: 1.3; }
 .forma-row-copy small { margin-top: 3px; font-size: 14px; color: var(--muted); }
 .forma-chevron { color: var(--accent); stroke-width: 1.9; }
-.action-rows .forma-row { min-height: 80px; padding-block: 14px; border-top: 0; border-bottom: 1px solid var(--line); }
-.action-rows .forma-chevron { color: var(--muted); }
 .desk-dock { position: fixed; z-index: 20; inset: auto 0 0; padding-bottom: var(--dock-safe); border-top: 1px solid var(--line); background: var(--surface); }
 .desk-dock .desk-dock-inner { width: min(100%, var(--work-width)); margin-inline: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; min-height: 73px; padding-top: 8px; }
 .desk-dock a { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 54px; color: var(--muted); font-size: 12px; line-height: 1.2; font-weight: 600; text-decoration: none; }
@@ -133,14 +131,23 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .desk-dock a[aria-current] .dock-icon, .desk-dock a:hover .dock-icon { background: var(--accent-soft); }
 
 /* Inbox is a queue of actionable source records, separate from ephemeral toasts. */
+.inbox-group + .inbox-group { margin-top: 32px; }
+.inbox-group h2 { margin-bottom: 9px; font-size: 20px; font-weight: 650; }
+.inbox-group-note { margin-top: -5px; margin-bottom: 9px; font-size: 14px; }
+.inbox-rows { list-style: none; padding: 0; margin: 0; }
+.inbox-rows > li:last-child:not(.inbox-feature) { border-bottom: 1px solid var(--line); }
+.inbox-rows .forma-row { min-height: 80px; padding-block: 14px; }
+.inbox-rows .forma-chevron { color: var(--muted); }
+.inbox-rows button.forma-row { width: 100%; padding-inline: 0; border-inline: 0; border-bottom: 0; background: none; text-align: left; }
+.inbox-rows button.forma-row:hover { background: var(--soft); }
+.inbox-clear { padding-block: 9px; border-block: 1px solid var(--line); }
 .inbox-feature { padding: 18px; background: var(--accent-soft); border-radius: 20px; }
+.inbox-feature:not(:last-child) { margin-bottom: 14px; }
 .inbox-feature-status { font-size: 13px; color: var(--accent); font-weight: 670; }
-.inbox-feature h2 { margin-top: 11px; font-size: 23px; font-weight: 650; letter-spacing: -.025em; }
+.inbox-feature-status[data-overdue] { color: var(--red); }
+.inbox-feature h3 { margin-top: 9px; font-size: 23px; font-weight: 650; letter-spacing: -.025em; }
 .inbox-feature .muted { margin-block: 8px 12px; font-size: 14px; }
 .inbox-feature .button { width: 100%; }
-.inbox-page .action-rows { margin-top: 29px; }
-.action-rows > button { width: 100%; padding-inline: 0; border-inline: 0; background: none; text-align: left; }
-.action-rows > button:hover { background: var(--soft); }
 
 /* Shared controls */
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 15px; background: transparent; border: 1px solid transparent; border-radius: 9px; font-size: 14px; font-weight: 640; line-height: 1.4; white-space: nowrap; text-decoration: none; }

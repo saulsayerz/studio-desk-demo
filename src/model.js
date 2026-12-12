@@ -120,7 +120,7 @@ export function getAlerts(state, projectId = '', today = DEMO_TODAY) {
     const window = Number(r.reminderDays ?? p.remindBefore ?? 3);
     if (!allowed(r) || !Number.isFinite(days) || days > (Number.isFinite(window) ? window : 3)) return;
     const tag = days < 0 ? 'Overdue' : days === 0 ? 'Due today' : 'Due soon';
-    notify(r, { id: `${kind}-due-${r.id}-${date}${days < 0 ? '-overdue' : ''}`, kind, itemId: r.id, division, tab, date, tone: days < 0 ? 'red' : 'amber', label: tag, escalated: days < 0, title: r.title, recipient: r.recipient || r.owner, body: `${noun} ${days < 0 ? `was due ${fmtDate(date)}` : `is due ${fmtDate(date)}`}${r.owner ? ` · ${r.owner}` : ''}.`, urgent: days < 0 ? 0 : days === 0 ? 1 : 2 });
+    notify(r, { id: `${kind}-due-${r.id}-${date}${days < 0 ? '-overdue' : ''}`, kind, itemId: r.id, division, tab, date, deadline: true, tone: days < 0 ? 'red' : 'amber', label: tag, escalated: days < 0, title: r.title, recipient: r.recipient || r.owner, body: `${noun} ${days < 0 ? `was due ${fmtDate(date)}` : `is due ${fmtDate(date)}`}${r.owner ? ` · ${r.owner}` : ''}.`, urgent: days < 0 ? 0 : days === 0 ? 1 : 2 });
   };
   for (const t of state.tasks) if (t.status !== 'done') dueAlert(t, t.due, t.division, 'task', 'tasks', t.milestoneKey || t.contractId ? 'Milestone' : 'Task');
   if (p.invoices !== false) for (const i of state.invoices) if (i.status === 'pending' && !paymentWaitsForDelivery(state, i)) dueAlert(i, paymentDue(state, i), i.division, 'invoice', i.division === 'design' ? 'invoices' : 'payments', 'Payment');
@@ -144,6 +144,20 @@ export function getAlerts(state, projectId = '', today = DEMO_TODAY) {
     }
   }
   return alerts.sort((a, b) => a.urgent - b.urgent || (a.date || '').localeCompare(b.date || '') || a.title.localeCompare(b.title));
+}
+
+export function inboxQueues(state, projectId, team) {
+  const open = state.requests.filter(r => r.projectId === projectId && r.status === 'open')
+    .sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || a.date.localeCompare(b.date));
+  const alerts = getAlerts(state, projectId).filter(item => item.kind !== 'request'
+    && (item.kind !== 'report' || REVIEWERS.includes(state.viewer)));
+  // Request due dates are shown on the thread links, not repeated as deadline rows.
+  return {
+    requests: team ? open.filter(r => r.to === team) : open,
+    waiting: team ? open.filter(r => r.from === team) : [],
+    followUps: alerts.filter(item => !item.deadline),
+    deadlines: alerts.filter(item => item.deadline),
+  };
 }
 
 export function makeUpdate(state, recipe, notice, projectId) {

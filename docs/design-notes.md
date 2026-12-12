@@ -6,9 +6,9 @@
 
 | Forma pattern | Studio Desk implementation |
 | --- | --- |
-| Lobby and team Homes | Keep the 390 px layout: ivory canvas (`#fbfbf8`), ink (`#192e28`), fine rules (`#e5e4eb`), green line icons and org names. Each team has its priority actions and full work directory on the same landing page. Old Teams links resolve to the corresponding Home. |
+| Lobby and team Homes | Keep the 390 px layout: ivory canvas (`#fbfbf8`), ink (`#192e28`), fine rules (`#e5e4eb`), green line icons and org names. Each team’s shortcuts and pages share one scrollable list with spacious rows. Old Teams links resolve to the corresponding Home. |
 | App shell | The white **Home / Schedule / Inbox / Ask AI** bar and its mint active state (`#e0f2eb`) are consistent from the first screen. Home takes the studio lead to the chooser and team personas to their own team. The ••• tools remain available. |
-| Shared screens | Schedule uses the actual date and project records; Inbox groups records that need a response without storing pop-ups. Ask AI opens the clearly marked JR AI assistant preview, which uses scripted replies and the same role-scoped records. Requests use divided lists, a readable thread, and a one-column compose form on phones. |
+| Shared screens | Schedule uses the actual date and project records. Inbox separates response work from upcoming and overdue deadlines; it doesn’t store pop-ups. Ask AI opens the clearly marked JR AI assistant preview, which uses scripted replies and the same role-scoped records. Requests use divided lists, a readable thread, and a one-column compose form on phones. |
 | Work pages with no exact frame | Apply the same typography, dividers, reading order and green actions. Keep real controls for stage generation, site overlaps, deadlines, invoices/payments, sourcing, exports, and optional form details. |
 
 The interactive demo keeps its sample records, seven credited [catalogue photos](catalogue-images.md), browser storage key, role preview and existing deep links. It does not substitute Figma’s scenario or sample photos for working data. The profile/••• menu contains **Active project**, **Acting as**, search, quick task entry, and temporary notification previews. Desktop uses a wider reading column and makes room for week spans and production records where helpful.
