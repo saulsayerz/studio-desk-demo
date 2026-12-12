@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, CalendarDays, ChevronDown, ChevronUp, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Sparkles, Truck, Wallet, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronUp, ChevronsUpDown, ClipboardList, Factory, FileText, FolderOpen, House, ListChecks, MapPin, MessageSquare, NotebookPen, Package, PenTool, Settings2, Sparkles, Truck, Wallet, X } from 'lucide-react';
 import { TEAM_SECTIONS, homeFor, routeHref, teamSection } from './access.js';
 import { DIVISIONS } from './model.js';
 import { Avatar, Button, cx } from './ui.jsx';
@@ -41,6 +41,7 @@ function TeamGroups({ route, linksFor }) {
 export default function Sidebar({ state, project, team, route, mobile, onClose, onProject, onSettings }) {
   const activeSection = teamSection(route.name, route.focus.tab)?.[0];
   const scopeLabel = team ? `${DIVISIONS[team].name} team` : 'Studio-wide view';
+  const demoPage = route.name === 'assistant' || route.name === 'checklist';
 
   function link({ name, label, icon: Icon, section, count, active, extra }) {
     const topSection = section === TEAM_SECTIONS[name]?.[0]?.[0];
@@ -64,9 +65,16 @@ export default function Sidebar({ state, project, team, route, mobile, onClose, 
         <div><p>{DIVISIONS[team].name} workspace</p>{linksFor(team)}</div>
         <div>{link({ name: 'calendar', label: `${DIVISIONS[team].name} calendar`, icon: CalendarDays, active: route.name === 'calendar' })}</div>
       </> : <>
-        <div>{link({ name: 'overview', label: 'Overview', icon: House, active: route.name === 'overview' })}{link({ name: 'calendar', label: 'Calendar', icon: CalendarDays, active: route.name === 'calendar' })}</div>
+        <div>{link({ name: 'home', label: 'Workspaces', icon: ArrowLeft })}</div>
         <TeamGroups route={route} linksFor={linksFor}/>
-        <div>{link({ name: 'assistant', label: 'AI assistant', icon: Sparkles, active: route.name === 'assistant', extra: <span className="sidebar-phase">Preview</span> })}{link({ name: 'checklist', label: 'Demo checklist', icon: ListChecks, active: route.name === 'checklist' })}</div>
+        <div>{link({ name: 'overview', label: 'Studio overview', icon: House, active: route.name === 'overview' })}{link({ name: 'calendar', label: 'Calendar', icon: CalendarDays, active: route.name === 'calendar' })}</div>
+        <div><details className="nav-tools" open={demoPage || undefined}>
+          <summary className="nav-item nav-tools-summary"><Settings2 size={17} aria-hidden="true"/><span>Demo tools</span><ChevronDown className="nav-tools-chevron" size={13} aria-hidden="true"/></summary>
+          <div className="nav-children">
+            {link({ name: 'assistant', label: 'AI assistant', icon: Sparkles, active: route.name === 'assistant', extra: <span className="sidebar-phase">Preview</span> })}
+            {link({ name: 'checklist', label: 'Demo checklist', icon: ListChecks, active: route.name === 'checklist' })}
+          </div>
+        </details></div>
       </>}
     </nav>
     <div className="sidebar-foot"><button type="button" className="viewer-button" title="Switch demo persona" aria-label={`Demo settings · ${state.viewer}, ${scopeLabel}`} onClick={onSettings}>

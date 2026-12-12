@@ -1,11 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWorkspaceUpdate, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, visibleRecord, visibleWorkspace } from '../src/access.js';
+import { applyWorkspaceUpdate, homeFor, isDemoPersona, routeFor, routeHref, STUDIO_LEAD, TEAM_MEMBERS, teamFor, visibleRecord, visibleWorkspace } from '../src/access.js';
 import { initialState } from '../src/data.js';
 import { buildIcs, calendarEvents, designMilestones, getAlerts, notificationRecipients } from '../src/model.js';
 
 const as = (viewer, state = initialState()) => ({ ...state, viewer });
 const byId = (rows, id) => rows.find(row => row.id === id);
+
+test('the three-workspace index is the lead’s home without replacing the existing studio overview', () => {
+  const home = { name: 'home', focus: {} };
+  const overview = { name: 'overview', focus: {} };
+  assert.equal(homeFor(STUDIO_LEAD), 'home');
+  assert.equal(routeFor(STUDIO_LEAD, home), home);
+  assert.equal(routeFor(STUDIO_LEAD, overview), overview);
+  for (const [team, people] of Object.entries(TEAM_MEMBERS)) for (const person of people) {
+    assert.equal(homeFor(person), team);
+    assert.deepEqual(routeFor(person, home), { name: team, focus: {} });
+  }
+});
 
 test('known personas land in the right workspace and restricted deep links lose their record focus', () => {
   const deepLink = { name: 'production', focus: { tab: 'boq', kind: 'boq', id: 'b-oak' } };

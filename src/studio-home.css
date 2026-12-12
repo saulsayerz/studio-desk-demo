@@ -1,0 +1,94 @@
+/* A drawing index, not a dashboard. One ruled sheet with three ways in. */
+.app-shell.app-shell-home { display: block; background: #f6f3ed; }
+.studio-index {
+  --index-rule: #cdcbd0;
+  --index-column: 48px;
+  width: min(100% - 2 * clamp(20px, 5.5vw, 76px), 1160px);
+  margin-inline: auto;
+  padding-bottom: clamp(32px, 7vw, 94px);
+}
+.studio-index-masthead {
+  min-height: clamp(68px, 8vw, 92px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--index-rule);
+}
+.studio-index-brand img { width: 30px; height: 30px; }
+.studio-index-brand span { font-size: clamp(21px, 2.1vw, 26px); }
+.studio-index-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 0 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.studio-index-role:hover { color: var(--accent); }
+.studio-index-role svg { flex: none; }
+.studio-index-layout {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: clamp(36px, 6vw, 92px);
+  padding-top: clamp(42px, 7vw, 100px);
+}
+.studio-index-title h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 560 clamp(46px, 5.5vw, 79px)/.99 Fraunces, Georgia, serif;
+  letter-spacing: -.056em;
+}
+.studio-index-project {
+  width: min(100%, 263px);
+  margin-top: clamp(30px, 4.5vw, 58px);
+  border-top: 1px solid var(--index-rule);
+  padding-top: 12px;
+}
+.studio-index-caption {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.studio-index-job { margin-top: 4px; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.studio-index-reference { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.studio-index-reference span { padding-inline: 3px; }
+.studio-index-key { display: grid; grid-template-columns: var(--index-column) 1fr; padding-bottom: 8px; }
+.studio-index-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--accent); }
+.studio-index-rows li { border-bottom: 1px solid var(--index-rule); }
+.studio-index-rows a {
+  display: grid;
+  grid-template-columns: var(--index-column) minmax(0, 1fr) 32px;
+  align-content: center;
+  align-items: center;
+  min-height: clamp(104px, 9.5vw, 138px);
+  padding-block: 17px;
+  color: inherit;
+  text-decoration: none;
+}
+.studio-index-rows a:hover { background: #ecebe7; }
+.studio-index-rows a:focus-visible { outline-offset: -2px; }
+.studio-index-number { align-self: start; padding-top: 5px; color: var(--accent); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.studio-index-name { display: block; color: var(--ink); font: 550 clamp(31px, 3.4vw, 47px)/1.03 Fraunces, Georgia, serif; letter-spacing: -.045em; }
+.studio-index-description { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.studio-index-arrow { justify-self: center; color: var(--accent); stroke-width: 1.55; }
+.studio-index-rows a:hover .studio-index-name { color: var(--accent); }
+
+@media (max-width: 860px) {
+  .studio-index { width: min(100% - 40px, 600px); --index-column: 37px; }
+  .studio-index-layout { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; }
+  .studio-index-title h1 { font-size: clamp(43px, 9.8vw, 60px); }
+  .studio-index-project { width: auto; margin-top: 18px; padding-top: 0; border-top: 0; }
+  .studio-index-job { margin-top: 2px; }
+  .studio-index-rows a { min-height: 88px; padding-block: 13px; }
+  .studio-index-name { font-size: clamp(30px, 7.8vw, 40px); }
+  .studio-index-arrow { width: 21px; height: 21px; }
+}

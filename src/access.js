@@ -22,7 +22,7 @@ export const TEAM_SECTIONS = {
 
 export const isDemoPersona = name => name === STUDIO_LEAD || Object.values(TEAM_MEMBERS).some(names => names.includes(name));
 export const teamFor = name => name === STUDIO_LEAD ? null : Object.keys(TEAM_MEMBERS).find(team => TEAM_MEMBERS[team].includes(name)) || 'design';
-export const homeFor = name => teamFor(name) || 'overview';
+export const homeFor = name => teamFor(name) || 'home';
 export const teamSection = (name, tab) => TEAM_SECTIONS[name]?.find(([id]) => id === tab) || TEAM_SECTIONS[name]?.[0];
 export const requestSharedWith = (request, team) => request.from === team || request.to === team;
 export const teamOwners = (team, current) => [...new Set([...TEAM_MEMBERS[team], current].filter(Boolean))];
@@ -34,7 +34,7 @@ export function routeHref(name, focus = {}) {
 
 export function routeFor(viewer, route) {
   const team = teamFor(viewer);
-  const allowed = team ? [team, 'calendar'] : ['overview', 'calendar', ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
+  const allowed = team ? [team, 'calendar'] : ['home', 'overview', 'calendar', ...Object.keys(DIVISIONS), 'assistant', 'checklist'];
   if (!allowed.includes(route.name)) return { name: homeFor(viewer), focus: {} };
   if (route.focus.tab && TEAM_SECTIONS[route.name] && !TEAM_SECTIONS[route.name].some(([id]) => id === route.focus.tab)) {
     return { name: route.name, focus: {} };

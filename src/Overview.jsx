@@ -3,12 +3,6 @@ import { WeekPreview } from './Calendar.jsx';
 import { Avatar, Empty } from './ui.jsx';
 import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts } from './model.js';
 
-const teamLinks = [
-  { id: 'design', caption: 'Contracts and tasks' },
-  { id: 'project', caption: 'Site schedule and requests' },
-  { id: 'production', caption: 'Builds and quantities' },
-];
-
 export default function Overview({ state, project, go, onOpen, onDone, onPreviewNotification }) {
   const tasks = state.tasks.filter(t => t.projectId === project.id && t.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
   const alerts = getAlerts(state, project.id);
@@ -49,10 +43,6 @@ export default function Overview({ state, project, go, onOpen, onDone, onPreview
         <div className="desk-section-head"><h2 id="recent-heading">Recent activity</h2></div>
         <ul className="desk-activity">{activity.map(a => <li key={a.id}><button type="button" onClick={() => onOpen(a)}><time dateTime={a.date}>{fmtDate(a.date)}</time><strong>{a.title}</strong>{a.body && <small>{a.body}</small>}</button></li>)}</ul>
       </section>}
-      <section aria-labelledby="team-links-heading" className="desk-team-section">
-        <div className="desk-section-head"><h2 id="team-links-heading">Team workspaces</h2></div>
-        <ul className="desk-team-links">{teamLinks.map(({ id, caption }) => <li key={id}><button className={`team-${id}`} onClick={() => go(id)}><span className="team-dot"/><span><strong>{DIVISIONS[id].name}</strong><small>{caption}</small></span><ChevronRight size={15} /></button></li>)}</ul>
-      </section>
     </aside>
   </div>;
 }

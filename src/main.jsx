@@ -6,6 +6,7 @@ import Calendar from './Calendar.jsx';
 import Checklist from './Checklist.jsx';
 import Overview from './Overview.jsx';
 import Sidebar from './Sidebar.jsx';
+import StudioHome from './StudioHome.jsx';
 import TeamRequests from './TeamRequests.jsx';
 import Design from './features/Design.jsx';
 import Project from './features/Project.jsx';
@@ -17,7 +18,8 @@ import { DEMO_TODAY, DIVISIONS, calendarEvents, fmtDate, getAlerts, notification
 
 const STORAGE = 'studio-desk-demo-v1';
 const routes = {
-  overview: { label: 'Overview', title: 'Overview' },
+  home: { label: 'Workspaces', title: 'Workspaces' },
+  overview: { label: 'Studio overview', title: 'Studio overview' },
   calendar: { label: 'Calendar', title: 'Studio calendar' },
   design: { label: 'Design', title: 'Design studio' },
   project: { label: 'Project', title: 'Project delivery' },
@@ -41,7 +43,7 @@ function readRoute() {
   const [name, query] = location.hash.slice(1).split('?');
   const focus = Object.fromEntries(new URLSearchParams(query || ''));
   if (focus.date && (!/^\d{4}-\d{2}-\d{2}$/.test(focus.date) || !Number.isFinite(Date.parse(focus.date)))) delete focus.date;
-  return { name: name || 'overview', focus };
+  return { name: name || 'home', focus };
 }
 
 function NewTask({ project, onSave, onClose, division, team, viewer, remindBefore }) {
@@ -184,6 +186,8 @@ function App() {
   const team = teamFor(state.viewer);
   const view = useMemo(() => visibleWorkspace(state), [state]);
   const route = useMemo(() => routeFor(state.viewer, requestedRoute), [state.viewer, requestedRoute]);
+  const atHome = route.name === 'home';
+  const wasHome = useRef(atHome);
   const latest = state.activity[0];
   const lastPopup = useRef(latest?.id);
   const project = view.projects.find(x => x.id === view.selectedProject) ?? view.projects[0];
@@ -216,14 +220,19 @@ function App() {
   useEffect(() => {
     if (!route.focus.id) window.scrollTo({ top: 0 });
     document.title = `${subpage ? `${subpage} · ` : ''}${pageTitle} · Studio Desk`;
-  }, [route.name, route.focus.tab, route.focus.id, pageTitle, subpage, project.id]);
+    if (atHome !== wasHome.current) {
+      wasHome.current = atHome;
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+      if (atHome) { clearTimeout(timer.current); setToast(null); setDialog(null); setRecord(null); }
+    }
+  }, [atHome, route.name, route.focus.tab, route.focus.id, pageTitle, subpage, project.id]);
   useEffect(() => {
     const f = e => {
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); setMobile(false); setDialog('search'); }
+      if (!atHome && e.key === 'k' && (e.metaKey || e.ctrlKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); setMobile(false); setDialog('search'); }
       if (e.key === 'Escape' && mobile) closeMobile();
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
-  }, [mobile]);
+  }, [atHome, mobile]);
   useEffect(() => {
     if (!mobile) return;
     const narrow = window.matchMedia('(max-width: 740px)');
@@ -292,11 +301,12 @@ function App() {
   const props = { state: view, project, update, notify, go, focus: route.focus };
   const featureKey = `${state.viewer}/${project.id}/${routeHref(route.name, route.focus)}`;
 
-  return <div className="app-shell">
+  return <div className={cx('app-shell', atHome && 'app-shell-home')}>
     <a className="skip-link" href="#main-content" tabIndex={mobile ? -1 : undefined} onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {mobile && <div className="mobile-scrim" aria-hidden="true" onClick={closeMobile}/>}
-    <Sidebar state={view} project={project} team={team} route={route} mobile={mobile} onClose={closeMobile} onProject={selectProject} onSettings={openSettings}/>
-    <main className="app-main" id="main-content" tabIndex={-1} inert={mobile} data-view={route.name}>
+    {!atHome && mobile && <div className="mobile-scrim" aria-hidden="true" onClick={closeMobile}/>}
+    {!atHome && <Sidebar state={view} project={project} team={team} route={route} mobile={mobile} onClose={closeMobile} onProject={selectProject} onSettings={openSettings}/>}
+    <main className="app-main" id="main-content" tabIndex={-1} inert={!atHome && mobile} data-view={route.name}>
+      {atHome ? <StudioHome project={project} viewer={view.viewer} onSettings={openSettings}/> : <>
       <header className="topbar">
         <div className="topbar-left"><Button ref={menuButton} className="open-mobile" variant="ghost" icon={Menu} aria-label="Open menu" aria-controls="workspace-sidebar" aria-expanded={mobile} onClick={() => { dismissPopup(); setMobile(true); }}>Menu</Button><span className="breadcrumbs"><span>{project.name}</span><ChevronRight size={14} aria-hidden="true"/><strong>{subpage || (route.name === 'calendar' && team ? pageTitle : current.label)}</strong></span></div>
         <div className="topbar-actions"><Button className="topbar-search" variant="ghost" icon={Search} aria-label="Search records" onClick={() => setDialog('search')}><span>Search</span></Button><Button variant="ghost" size="icon" icon={Bell} aria-label="Preview notification" title="Preview notification" onClick={previewNotification}/><Button className="topbar-new-task" variant="primary" icon={Plus} aria-label="New task" onClick={() => setDialog('newtask')}><span>New task</span></Button></div>
@@ -316,6 +326,7 @@ function App() {
         {route.name === 'assistant' && <Assistant key={featureKey} {...props}/>}
         {route.name === 'checklist' && <Checklist onPreviewNotification={previewNotification} onPersona={openSettings}/>}
       </div>
+      </>}
     </main>
     {dialog === 'newtask' && <NewTask project={project} viewer={view.viewer} division={route.name} team={team} remindBefore={view.preferences.remindBefore} onClose={closeDialog} onSave={task => { update(s => { s.tasks.unshift(task); }, { title: 'Task assigned', body: `${view.viewer} assigned ${task.title} to ${task.owner}.`, division: task.division, kind: 'task', itemId: task.id, tab: 'tasks' }); closeDialog(); }} />}
     {dialog === 'search' && <SearchDialog state={view} onClose={closeDialog} onOpen={openRecord}/>}

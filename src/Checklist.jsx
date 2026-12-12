@@ -7,7 +7,7 @@ const sections = [
     { item: 'Tasks and owners', detail: 'Set the task, owner, start, due date and follow-up. Use the status control to track progress.', links: [['Design → Tasks', '#design?tab=tasks']] },
     { item: 'Invoice reminders', detail: 'Use a fixed due date, or link an invoice to an editable contract milestone. Paid invoices stop reminding.', links: [['Design → Invoices', '#design?tab=invoices']] },
     { item: 'Weekly meeting minutes / task assignment', detail: 'Paste notes or import a .txt file. Review which suggested actions become tasks, with an owner and due date. Saved tasks have a status and follow-up field.', links: [['Design → Meeting notes', '#design?tab=meetings']] },
-    { item: 'Delays and overdue tasks highlighted automatically', detail: 'Open work is flagged as due soon or overdue using the demo date. Change the reminder window in settings or on the record.', links: [['Overview → Needs attention', '#overview'], ['Design → Tasks', '#design?tab=tasks']] },
+    { item: 'Delays and overdue tasks highlighted automatically', detail: 'Open work is flagged as due soon or overdue using the demo date. Change the reminder window in settings or on the record.', links: [['Studio overview → Needs attention', '#overview'], ['Design → Tasks', '#design?tab=tasks']] },
   ] },
   { title: 'Project', summary: 'Site work, suppliers and office review', rows: [
     { item: 'Contract', detail: 'Record the vendor, agreement scope, reference and expiry date. Dates show up on the shared calendar. There is no shared contract file store.', links: [['Project → Contracts', '#project?tab=contracts']] },
@@ -29,7 +29,7 @@ const sections = [
   { title: 'Shared records and notifications', summary: 'What the browser demo simulates', rows: [
     { item: 'Shared database / save information once', detail: 'Change a record in a team workspace and the calendar and alerts use the same saved record. This is browser storage, not a database shared between users.', status: 'simulation', links: [['Shared calendar', '#calendar']] },
     { item: 'Automatic notifications: approvals, due dates, invoices and issues', detail: 'Submitting a report or flagging an issue shows a pop-up. The bell previews a reminder for the current project and demo role. Nothing is sent outside the demo.', status: 'simulation', links: [['Preview a pop-up', 'popup']] },
-    { item: 'One-click staff updates and overdue escalation', detail: 'Mark an open task done to see the update pop up. The overdue preview uses the fixed demo date, not a background schedule.', status: 'simulation', links: [['Overview → Open tasks', '#overview']] },
+    { item: 'One-click staff updates and overdue escalation', detail: 'Mark an open task done to see the update pop up. The overdue preview uses the fixed demo date, not a background schedule.', status: 'simulation', links: [['Studio overview → Open tasks', '#overview']] },
     { item: 'Studio lead, project manager and team recipients', detail: 'The pop-up can show who would be notified. There are no separate inboxes or actual message delivery.', status: 'simulation', links: [['Preview recipients', 'popup']] },
     { item: 'Voice note: one calendar, usable on laptop and phone', detail: 'Switch between week and month and open the original record. Studio lead can filter all teams; team views and .ics exports show only that team’s dates and shared requests. There is no live sync.', links: [['Studio calendar → Export .ics', '#calendar']] },
     { item: 'Team views and real accounts', detail: 'Acting as changes the sidebar, records, search and calendar. Try Maya for Design only, or Studio lead for all three workspaces. It is a role preview in this browser, not real sign-in, permissions or cross-device sync.', status: 'simulation', links: [['Try Acting as', 'persona']] },
@@ -46,7 +46,7 @@ const statusLabels = { ready: 'Works in demo', simulation: 'Local simulation', p
 export default function Checklist({ onPreviewNotification, onPersona }) {
   const actions = { popup: onPreviewNotification, persona: onPersona };
   return <div className="coverage">
-    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. On a phone, open <strong>Menu</strong> to find the workspace pages and switch demo roles. Changes stay in this browser.</p>
+    <p className="coverage-intro">The diagram and voice-note requirements, checked against the demo. <strong>Workspaces</strong> is the starting page for the Studio lead. Inside a workspace on a phone, open <strong>Menu</strong> to find its pages or switch demo roles. Changes stay in this browser.</p>
     {sections.map(({ title, summary, rows }, i) => <section className="coverage-section" key={title} aria-labelledby={`coverage-${i}`}>
       <header><h2 id={`coverage-${i}`}>{title}</h2><p>{summary}</p></header>
       <ul>{rows.map(({ item, detail, status = 'ready', links }) => <li className="coverage-row" key={item}>
