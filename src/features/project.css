@@ -37,8 +37,8 @@
 .project-daybook-bottom .project-log-section { margin: 0; }
 .project-log-section .sheet-heading :is(.project-text-link, .project-register-toolbar) { min-height: 44px; }
 .project-log-section .sheet-heading { background: var(--soft); border-radius: var(--sheet-radius) var(--sheet-radius) 0 0; }
-.project-attention { border-inline-start: 3px solid #b78b4e; }
-.project-attention .sheet-heading { border-top-left-radius: calc(var(--sheet-radius) - 3px); background: #f9f5ec; }
+.project-attention { border-inline-start: 3px solid var(--amber); }
+.project-attention .sheet-heading { border-top-left-radius: calc(var(--sheet-radius) - 3px); }
 .project-folio > .project-text-link { margin-block-end: 13px; }
 
 .project-register { list-style: none; margin: 0; padding: 0; }
@@ -62,8 +62,8 @@
 
 .project-register-row[data-dated="true"] { grid-template-columns: clamp(76px, 17vw, 112px) minmax(0, 1fr) auto; }
 .project-register-row:hover { background: var(--soft); }
-.project-conflict-row { background: #fffaf2; }
-.project-conflict-row:hover { background: #fcf1dc; }
+.project-conflict-row { background: var(--blue-soft); }
+.project-conflict-row:hover { background: var(--accent-soft); }
 .project-register-row:focus-visible { outline-offset: -2px; }
 .project-register-date {
   align-self: start;

@@ -4,7 +4,7 @@
 
 Home is the directory. Studio lead starts with three adjoining navy bays; the chosen team then opens its own navy page grid. Both Homes have the same **Active project** picker. Switching projects there stays on the current Home. Team tools stay folded below the boxes, and the tiles reflow to two columns on phones.
 
-Work pages keep a slim navy return bar and open onto pale blue canvas and white working sheets. The sheet contains real records or a short empty-state explanation. Reading pages have back links to both their list and team Home. Lists keep a clear page-specific action; notes, reminders and specifications can still be expanded in editors. There is no sidebar, drawer, or global action bar.
+Work pages keep the navy canvas from Home. Layered blue sheets, section headers, and fields separate the work without switching to a light palette. A sheet contains real records or a short empty-state explanation. Reading pages have back links to both their list and team Home. Lists keep a clear page-specific action; notes, reminders and specifications can still be expanded in editors. There is no sidebar, drawer, or global action bar.
 
 ## What transferred from the public references
 

@@ -48,7 +48,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 :where(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) {
-  background: var(--surface); border: 1px solid var(--control-line); border-radius: 4px;
+  background: var(--field-fill, var(--surface)); border: 1px solid var(--control-line); border-radius: 4px;
   min-width: 0; width: 100%; min-height: 44px; padding: 8px 10px; line-height: 1.45; font-size: 15px;
 }
 textarea { resize: vertical; min-height: 68px; }
@@ -66,33 +66,18 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .skip-link { position: fixed; z-index: 90; left: 12px; top: 12px; background: var(--surface); padding: 8px 12px; transform: translateY(-180%); }
 .skip-link:focus { transform: none; }
 
-/* The navy directory stays dark. Work opens on a different material: pale blue canvas and white sheets. */
-:root:has(.app-shell-work) { color-scheme: light; }
+/* Work shares Home’s navy canvas and text palette. Blue layers separate sheets, headers and controls. */
 .app-shell-work {
-  color-scheme: light;
-  --paper: #eef3f8;
-  --surface: #ffffff;
-  --ink: #152b43;
-  --muted: #465b73;
-  --subtle: #536982;
-  --line: #d5e0ec;
-  --control-line: #748ba4;
-  --soft: #f1f6fb;
-  --accent: #245583;
-  --accent-hover: #183f66;
-  --accent-ink: #fff;
-  --accent-soft: #e5effa;
-  --blue: #275d8b;
-  --blue-soft: #e5eff9;
-  --amber: #774711;
-  --amber-soft: #fbf0de;
-  --red: #a03638;
-  --red-soft: #fbecee;
-  --purple: #554d84;
-  --purple-soft: #efedf9;
+  --surface: #203d5b;
+  --soft: #294a6a;
+  --accent-soft: #2d5378;
+  --blue-soft: #2c5074;
+  --field-fill: #18334e;
+  --line: #476888;
+  --control-line: #819fbc;
   --sheet-pad: clamp(16px, 2.55vw, 30px);
   --sheet-radius: 12px;
-  --sheet-shadow: 0 2px 6px #19395b08;
+  --sheet-shadow: 0 2px 8px #06152340;
   --work-width: 1120px;
   background: var(--paper);
   color: var(--ink);
@@ -242,10 +227,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 .desk-activity strong { font-size: 12.5px; font-weight: 780; display: block; }
 
 /* Calendar: whole-day records and continuous booking spans */
-.team-design { --team: #6955a2; --team-text: #3d3269; --team-bg: #eeeaf9; }
-.team-project { --team: #2b6eaa; --team-text: #184a7b; --team-bg: #e5effa; }
-.team-production { --team: #407589; --team-text: #2d5768; --team-bg: #e5f1f5; }
-.team-shared { --team: #65768e; --team-text: #41516a; --team-bg: #e9eef5; }
+.team-design { --team: #b8b0f2; --team-text: #e1dafd; --team-bg: #383f65; }
+.team-project { --team: #83bdf9; --team-text: #d4eaff; --team-bg: #285078; }
+.team-production { --team: #91c9df; --team-text: #d4eef8; --team-bg: #2b4e64; }
+.team-shared { --team: #bdccdf; --team-text: #e1edf8; --team-bg: #3b4f67; }
 .calendar-section-head { margin-bottom: 10px; }
 .calendar-stepper { display: inline-flex; align-items: center; border: 1px solid var(--control-line); border-radius: 5px; white-space: nowrap; }
 .calendar-stepper .button { border: 0; min-height: 36px; height: 36px; border-radius: 3px; }
@@ -317,8 +302,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0
 body:has(.modal[open]) { overflow: hidden; }
 .modal-wide { width: min(790px, calc(100vw - 26px)); }
 .modal::backdrop { background: #080f19b8; }
-.app-shell-work .modal { border-color: var(--line); box-shadow: 0 16px 64px #0a23394d; }
-.app-shell-work .modal::backdrop { background: #111f35a0; }
+.app-shell-work .modal { border-color: var(--line); box-shadow: 0 18px 64px #070f19b3; }
 .modal-shell { padding: clamp(16px, 4vw, 24px); }
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .modal-head h2 { font-weight: 780; font-size: 24px; letter-spacing: -.035em; overflow-wrap: anywhere; }
